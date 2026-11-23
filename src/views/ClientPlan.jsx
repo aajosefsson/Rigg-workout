@@ -27,10 +27,11 @@ import {
   exercisesOf,
   isDetailed,
   perSetVarsOf,
-  describeResults,
 } from "../lib/resultFields";
 import { ResultFieldsEditor } from "../components/ResultFieldsEditor";
 import { ProgressPanel } from "../components/ProgressPanel";
+import { ResultSummary } from "../components/ResultSummary";
+import { makePrevLookup } from "../lib/resultView";
 import { TemplateBar } from "../components/TemplateBar";
 import { entriesFromWorkouts } from "../lib/progress";
 
@@ -100,6 +101,9 @@ export function ClientPlan({
         (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0),
     ),
   );
+  const prevLookup = editing
+    ? makePrevLookup(workouts, editing.id, editing.date)
+    : null;
   const weekDates = getWeekDates(weekStart);
   const wkStartD = new Date(weekDates[0] + "T12:00:00"),
     wkEndD = new Date(weekDates[6] + "T12:00:00");
@@ -802,13 +806,23 @@ export function ClientPlan({
                     hasResults={!!editing.results?.[block.name]}
                   />
                   {editing.results?.[block.name] && (
-                    <div className="small mt-2" style={{ color: "#7dde7d" }}>
-                      Client's result:{" "}
-                      {describeResults(
-                        block,
-                        (k) => editing.results[block.name][k],
-                        editing.results[block.name],
-                      ) || "—"}
+                    <div className="mt-3">
+                      <div
+                        className="muted small"
+                        style={{
+                          marginBottom: "8px",
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.06em",
+                        }}
+                      >
+                        Client's result
+                      </div>
+                      <ResultSummary
+                        block={block}
+                        results={editing.results[block.name]}
+                        lookup={prevLookup}
+                      />
                     </div>
                   )}
                 </div>
