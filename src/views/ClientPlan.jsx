@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   doc,
   setDoc,
@@ -14,13 +14,11 @@ import {
 import { db } from "../firebase";
 import { BLOCK_COLORS, BLOCK_TEMPLATES, templatePatch } from "../lib/constants";
 import {
-  DAYS,
   MONTHS,
   todayStr,
   formatDate,
   getMondayOfWeek,
   addDays,
-  getWeekDates,
 } from "../lib/dates";
 import {
   blockSets,
@@ -35,6 +33,10 @@ import { ClientPrograms } from "../components/ClientPrograms";
 import { makePrevLookup } from "../lib/resultView";
 import { TemplateBar } from "../components/TemplateBar";
 import { entriesFromWorkouts } from "../lib/progress";
+import { PlannerCalendar } from "../components/PlannerCalendar";
+import { dateAt, planCopies, toCalSessions } from "../lib/clientCalendar";
+
+const CAL_WEEKS = 4;
 
 // ─── CLIENT PLAN (a coach's private schedule for one client) ───────────────────
 export function ClientPlan({
@@ -60,6 +62,10 @@ export function ClientPlan({
   const [copyDate, setCopyDate] = useState("");
   const [copyBusy, setCopyBusy] = useState(false);
   const [copyMsg, setCopyMsg] = useState("");
+  const [clip, setClip] = useState(null);
+  const [editSnap, setEditSnap] = useState("");
+  const panelRef = useRef(null);
+  const [toast, setToast] = useState(null);
   const copyOptions = allClients.some((c) => c.id === client.id)
     ? allClients
     : [client, ...allClients];
@@ -105,10 +111,14 @@ export function ClientPlan({
   const prevLookup = editing
     ? makePrevLookup(workouts, editing.id, editing.date)
     : null;
-  const weekDates = getWeekDates(weekStart);
-  const wkStartD = new Date(weekDates[0] + "T12:00:00"),
-    wkEndD = new Date(weekDates[6] + "T12:00:00");
+  const windowEnd = addDays(weekStart, CAL_WEEKS * 7 - 1);
+  const wkStartD = new Date(weekStart + "T12:00:00"),
+    wkEndD = new Date(windowEnd + "T12:00:00");
   const weekLabel = `${wkStartD.getDate()} ${MONTHS[wkStartD.getMonth()].slice(0, 3)} – ${wkEndD.getDate()} ${MONTHS[wkEndD.getMonth()].slice(0, 3)}`;
+  // keep the calendar where it is unless the date is outside it
+  const ensureVisible = (date) => {
+    if (date < weekStart || date > windowEnd) setWeekStart(getMondayOfWeek(date));
+  };
   const upcoming = workouts
     .filter((w) => w.date >= today)
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -119,14 +129,23 @@ export function ClientPlan({
     .slice(0, 8);
 
   // wid given -> edit that session; otherwise add a new one (max 2 per day)
+  const isDirty = !!editing && JSON.stringify(editing) !== editSnap;
+  const discardOk = () =>
+    !isDirty || window.confirm("Discard your unsaved changes to this session?");
+  const closeEditor = () => {
+    if (discardOk()) setEditing(null);
+  };
+
   const openDay = (date, wid) => {
     const list = byDate[date] || [];
     if (!wid && list.length >= 2) return;
+    if (editing && wid && wid === editing.id) return;
+    if (!discardOk()) return;
     const ex = wid ? list.find((w) => w.id === wid) : null;
     setFormErr("");
     setConfirmDel(false);
-    setWeekStart(getMondayOfWeek(date));
-    setEditing(
+    ensureVisible(date);
+    const next =
       ex
         ? {
             id: ex.id,
@@ -149,7 +168,131 @@ export function ClientPlan({
               },
             ],
             results: null,
-          },
+          };
+    setEditing(next);
+    setEditSnap(JSON.stringify(next));
+  };
+
+  const editingOpen = !!editing;
+  useEffect(() => {
+    if (editingOpen && window.innerWidth < 900)
+      panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [editingOpen]);
+
+  // ── Calendar: drag to move, Alt-drag to copy, copy/repeat a week ──
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 8000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const notify = (message, undo) => setToast({ message, undo });
+  const calSessions = toCalSessions(workouts, weekStart, CAL_WEEKS);
+  const todayOffset = Math.round(
+    (new Date(today + "T12:00:00") - new Date(weekStart + "T12:00:00")) / 86400000,
+  );
+  const todayCal =
+    todayOffset >= 0 && todayOffset < CAL_WEEKS * 7
+      ? `${Math.floor(todayOffset / 7) + 1}-${todayOffset % 7}`
+      : null;
+
+  // a copy of a session on another date: no results, not part of any program assignment
+  const createCopy = async (src, date) => {
+    const ref = doc(collection(db, "clientWorkouts"));
+    await setDoc(ref, {
+      date,
+      title: src.title || "",
+      blocks: (src.blocks || []).map((b) => ({
+        ...b,
+        variables: [...(b.variables || [])],
+        exercises: [...(b.exercises || [])],
+      })),
+      orgId,
+      clientId: client.id,
+      coachId: client.coachId,
+      createdBy: authUser.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  };
+  const dayFull = (date, exceptId) =>
+    (byDate[date] || []).filter((w) => w.id !== exceptId).length >= 2;
+  const runUndo = (fn) => async () => {
+    setToast(null);
+    try {
+      await fn();
+      notify("Undone");
+    } catch {
+      notify("Could not undo. Check your connection.");
+    }
+  };
+
+  const onCalSelect = (id) => {
+    const w = workouts.find((x) => x.id === id);
+    if (w) openDay(w.date, w.id);
+  };
+  const onCalAdd = (week, weekday) => openDay(dateAt(weekStart, week, weekday));
+  const onCalDrop = async (id, week, weekday, copy) => {
+    const w = workouts.find((x) => x.id === id);
+    const date = dateAt(weekStart, week, weekday);
+    if (!w || (!copy && w.date === date)) return;
+    if (dayFull(date, copy ? null : id)) return notify("That day already has 2 sessions.");
+    try {
+      if (copy) {
+        const newId = await createCopy(w, date);
+        notify("Session copied", runUndo(() => deleteDoc(doc(db, "clientWorkouts", newId))));
+      } else {
+        const from = w.date;
+        await updateDoc(doc(db, "clientWorkouts", id), { date, updatedAt: serverTimestamp() });
+        notify(
+          w.results ? "Session moved (its logged results moved with it)" : "Session moved",
+          runUndo(() => updateDoc(doc(db, "clientWorkouts", id), { date: from, updatedAt: serverTimestamp() })),
+        );
+      }
+    } catch {
+      notify("Could not save the change. Check your connection and permissions.");
+    }
+  };
+  const onCalPaste = async (week, weekday) => {
+    const date = dateAt(weekStart, week, weekday);
+    if (!clip) return;
+    if (dayFull(date)) return notify("That day already has 2 sessions.");
+    try {
+      const newId = await createCopy(clip, date);
+      notify("Session pasted", runUndo(() => deleteDoc(doc(db, "clientWorkouts", newId))));
+    } catch {
+      notify("Could not paste the session.");
+    }
+  };
+  // Copies a week onto the following week(s), only into free slots (nothing is overwritten)
+  const copyWeekTo = async (week, lastWeek) => {
+    const start = dateAt(weekStart, week, 0);
+    const end = addDays(start, 6);
+    const sources = workouts.filter((w) => w.date >= start && w.date <= end);
+    const offsets = [];
+    for (let n = 1; week + n <= lastWeek; n++) offsets.push(n);
+    const { creates, skipped } = planCopies(workouts, sources, offsets);
+    if (!creates.length)
+      return notify(skipped ? "Nothing copied: those days are already full." : "Nothing to copy.");
+    const ids = [];
+    let failed = 0;
+    for (let i = 0; i < creates.length; i += 5) {
+      const res = await Promise.allSettled(creates.slice(i, i + 5).map((c) => createCopy(c.source, c.date)));
+      res.forEach((r) => (r.status === "fulfilled" ? ids.push(r.value) : failed++));
+    }
+    const note = [
+      `${ids.length} session${ids.length !== 1 ? "s" : ""} copied`,
+      skipped ? `${skipped} skipped (day full)` : "",
+      failed ? `${failed} failed` : "",
+    ].filter(Boolean).join(", ");
+    notify(
+      note,
+      ids.length
+        ? runUndo(async () => {
+            for (let i = 0; i < ids.length; i += 5)
+              await Promise.all(ids.slice(i, i + 5).map((id) => deleteDoc(doc(db, "clientWorkouts", id))));
+          })
+        : undefined,
     );
   };
 
@@ -229,7 +372,7 @@ export function ClientPlan({
           updatedAt: serverTimestamp(),
         });
       }
-      setWeekStart(getMondayOfWeek(base.date));
+      ensureVisible(base.date);
       setEditing(null);
       setSavedNote("Session saved. The client sees it straight away.");
       setTimeout(() => setSavedNote(""), 5000);
@@ -361,7 +504,7 @@ export function ClientPlan({
   return (
     <div
       className="page"
-      style={{ position: "relative", zIndex: 1, maxWidth: "900px" }}
+      style={{ position: "relative", zIndex: 1, maxWidth: "1500px" }}
     >
       <button className="btn btn-ghost btn-sm mb-3" onClick={onBack}>
         ← All clients
@@ -392,9 +535,9 @@ export function ClientPlan({
         <div className="flex gap-2">
           <button
             className="btn btn-ghost btn-sm"
-            onClick={() => setWeekStart(addDays(weekStart, -7))}
+            onClick={() => setWeekStart(addDays(weekStart, -7 * CAL_WEEKS))}
           >
-            ← Prev
+            ← Earlier
           </button>
           <button
             className="btn btn-ghost btn-sm"
@@ -404,146 +547,286 @@ export function ClientPlan({
           </button>
           <button
             className="btn btn-ghost btn-sm"
-            onClick={() => setWeekStart(addDays(weekStart, 7))}
+            onClick={() => setWeekStart(addDays(weekStart, 7 * CAL_WEEKS))}
           >
-            Next →
+            Later →
           </button>
         </div>
       </div>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill,minmax(105px,1fr))",
-          gap: "8px",
-          marginBottom: "28px",
-        }}
-      >
-        {weekDates.map((date, i) => {
-          const list = byDate[date] || [];
-          const d = new Date(date + "T12:00:00");
-          return (
-            <div
-              key={date}
-              role="button"
-              tabIndex={0}
-              className={`week-day-card ${date === today ? "today-card" : ""} ${list.length ? "has-wod-card" : ""}`}
-              style={{ position: "relative" }}
-              onClick={() => {
-                if (list.length <= 1) openDay(date, list[0]?.id);
-              }}
-              onKeyDown={(e) => {
-                if ((e.key === "Enter" || e.key === " ") && list.length <= 1) {
-                  e.preventDefault();
-                  openDay(date, list[0]?.id);
-                }
-              }}
-            >
-              {date === today && (
-                <span
-                  style={{
-                    position: "absolute",
-                    top: "6px",
-                    right: "6px",
-                    fontSize: "0.6rem",
-                    fontWeight: 800,
-                    letterSpacing: "0.05em",
-                    color: "#FF6B1A",
-                  }}
-                >
-                  ● TODAY
-                </span>
-              )}
-              <div
-                style={{
-                  fontSize: "0.72rem",
-                  color: "#8a7a6a",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  marginBottom: "4px",
-                }}
-              >
-                {DAYS[i]}
-              </div>
-              <div
-                style={{
-                  fontSize: "1.2rem",
-                  fontWeight: 700,
-                  marginBottom: "6px",
-                }}
-              >
-                {d.getDate()}
-              </div>
-              {list.length > 0 ? (
-                <>
-                  {list.map((w, k) => (
+      <div className="pc-layout" style={{ marginBottom: "12px" }}>
+        <div className="pc-main" style={{ position: "relative" }}>
+        <PlannerCalendar
+          sessions={calSessions}
+          weeks={CAL_WEEKS}
+          maxWeeks={CAL_WEEKS}
+          weekLabel={(w) => {
+            const d = new Date(dateAt(weekStart, w, 0) + "T12:00:00");
+            return `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
+          }}
+          dayLabel={(w, wd) => {
+            const d = new Date(dateAt(weekStart, w, wd) + "T12:00:00");
+            return d.getDate() === 1 || (w === 1 && wd === 0)
+              ? `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`
+              : String(d.getDate());
+          }}
+          todayKey={todayCal}
+          copyHint="Copy this week's sessions to the next week (only into free days)"
+          hasClip={!!clip}
+          selectedId={editing?.id || null}
+          onSelect={onCalSelect}
+          onDrop={onCalDrop}
+          onAdd={onCalAdd}
+          onPaste={onCalPaste}
+          onCopyToNext={(w) => copyWeekTo(w, w + 1)}
+          onRepeat={(w) => copyWeekTo(w, CAL_WEEKS)}
+        />
+        <p className="muted small mt-2">
+          Click a session to edit it · drag to move it · hold Alt while dropping to copy.
+          {clip ? ` Copied: ${clip.title || "session"}. Click Paste on a day.` : ""}
+        </p>
+        {toast && (
+          <div className="pc-toast" role="status" style={{ position: "fixed", bottom: "24px" }}>
+            <span>{toast.message}</span>
+            {toast.undo && (
+              <button className="btn btn-ghost btn-xs" onClick={toast.undo}>Undo</button>
+            )}
+          </div>
+        )}
+        </div>
+        {editing && (
+                <aside className="pc-side pc-side-page card" ref={panelRef} aria-label="Session editor">
                     <div
-                      key={w.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openDay(date, w.id);
-                      }}
-                      style={{ marginBottom: "8px", cursor: "pointer" }}
+                      className="pc-sidehead flex-between"
+                      style={{ flexWrap: "wrap", gap: "10px" }}
                     >
-                      <div style={{ fontSize: "0.75rem", color: "#c8bfb0" }}>
-                        {w.title || `Session ${k + 1}`}
-                      </div>
-                      <div
-                        style={{
-                          marginTop: "4px",
-                          display: "flex",
-                          gap: "3px",
-                        }}
-                      >
-                        {(w.blocks || []).map((b) => (
-                          <span
-                            key={b.name}
-                            style={{
-                              width: "12px",
-                              height: "12px",
-                              borderRadius: "3px",
-                              background: BLOCK_COLORS[b.name] || "#FF6B1A",
-                              display: "inline-block",
-                            }}
-                          />
-                        ))}
+                      <h3 style={{ color: "#FF6B1A" }}>
+                        {editing.id ? "Edit session" : "New session"}
+                      </h3>
+                      <div className="flex gap-2">
+                        {editing.id && (
+                          <button className="btn btn-danger btn-sm" onClick={del}>
+                            {confirmDel ? "Confirm delete" : "Delete"}
+                          </button>
+                        )}
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          onClick={closeEditor}
+                        >
+                          {isDirty ? "Cancel" : "Close"}
+                        </button>
+                        <button
+                          className="btn btn-primary btn-sm"
+                          disabled={saving}
+                          onClick={save}
+                          style={{ opacity: saving ? 0.6 : 1 }}
+                        >
+                          {saving ? "Saving…" : "Save"}
+                        </button>
                       </div>
                     </div>
-                  ))}
-                  {list.length < 2 && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      style={{
-                        fontSize: "0.65rem",
-                        padding: "3px 6px",
-                        whiteSpace: "normal",
-                        lineHeight: 1.2,
-                        textAlign: "left",
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openDay(date);
-                      }}
-                    >
-                      + Add session
-                    </button>
-                  )}
-                </>
-              ) : (
-                <div
-                  style={{
-                    fontSize: "0.75rem",
-                    color: "rgba(255,255,255,0.2)",
-                    marginTop: "8px",
-                  }}
-                >
-                  + Add session
-                </div>
+                    <div className="pc-sidebody">
+                      {formErr && (
+                        <div
+                          style={{
+                            color: "#ff7070",
+                            fontSize: "0.85rem",
+                            marginBottom: "12px",
+                          }}
+                        >
+                          {formErr}
+                        </div>
+                      )}
+                      <TemplateBar
+                        profile={profile}
+                        authUser={authUser}
+                        allowApply={!editing.id}
+                        getCurrent={() => ({
+                          title: editing.title,
+                          blocks: editing.blocks,
+                        })}
+                        onApply={(t) =>
+                          setEditing((p) => ({
+                            ...p,
+                            title: p.title || t.title,
+                            blocks: t.blocks,
+                          }))
+                        }
+                      />
+                      {editing.id && (
+                        <div className="card mb-3" style={{ padding: "12px 14px" }}>
+                          <div
+                            className="muted small"
+                            style={{
+                              marginBottom: "8px",
+                              fontWeight: 700,
+                              textTransform: "uppercase",
+                              letterSpacing: "0.06em",
+                            }}
+                          >
+                            Copy this session
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm mb-2"
+                            onClick={() => {
+                              setClip({ title: editing.title, blocks: editing.blocks });
+                              setEditing(null);
+                              notify("Copied. Click Paste on any day in the calendar.");
+                            }}
+                          >
+                            Copy to paste in the calendar
+                          </button>
+                          <div
+                            className="flex gap-2"
+                            style={{ flexWrap: "wrap", alignItems: "center" }}
+                          >
+                            <select
+                              aria-label="Copy to client"
+                              value={copyClient || client.id}
+                              onChange={(e) => setCopyClient(e.target.value)}
+                              style={{ width: "auto", minWidth: "170px", flex: "1 1 170px" }}
+                            >
+                              {copyOptions.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.id === client.id ? `${c.name} (this client)` : c.name}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              type="date"
+                              aria-label="Copy to date"
+                              value={copyDate}
+                              onChange={(e) => setCopyDate(e.target.value)}
+                              style={{ width: "auto" }}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              disabled={copyBusy}
+                              onClick={copySession}
+                            >
+                              {copyBusy ? "Copying…" : "Copy"}
+                            </button>
+                          </div>
+                          {copyMsg && (
+                            <p className="small mt-2" style={{ color: "#c8bfb0" }}>
+                              {copyMsg}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      {workouts.some(
+                        (w) => w.date === editing.date && w.id !== editing.id,
+                      ) && (
+                        <p className="muted small mb-3">
+                          This day already has another session. A day can have at most
+                          2.
+                        </p>
+                      )}
+                      <div className="grid-2 mb-3">
+                        <div>
+                          <label htmlFor="cw-title">Title</label>
+                          <input
+                            id="cw-title"
+                            value={editing.title}
+                            onChange={(e) =>
+                              setEditing((p) => ({ ...p, title: e.target.value }))
+                            }
+                            placeholder="e.g. Lower body strength"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="cw-date">Date</label>
+                          <input
+                            id="cw-date"
+                            type="date"
+                            value={editing.date}
+                            onChange={(e) =>
+                              setEditing((p) => ({ ...p, date: e.target.value }))
+                            }
+                          />
+                        </div>
+                      </div>
+                      {editing.blocks.map((block, idx) => (
+                        <div key={block.name} className="card card-orange mb-3">
+                          <div className="flex-between mb-2">
+                            <span
+                              style={{
+                                fontWeight: 700,
+                                color: BLOCK_COLORS[block.name] || "#FF6B1A",
+                              }}
+                            >
+                              Block {block.name}
+                            </span>
+                            <button
+                              className="btn btn-danger btn-xs"
+                              onClick={() => removeBlock(idx)}
+                            >
+                              ✕
+                            </button>
+                          </div>
+                          <div className="flex gap-2 mb-2" style={{ flexWrap: "wrap" }}>
+                            <span
+                              className="muted small"
+                              style={{ alignSelf: "center" }}
+                            >
+                              Templates:
+                            </span>
+                            {Object.keys(BLOCK_TEMPLATES).map((name) => (
+                              <button
+                                key={name}
+                                type="button"
+                                className="btn btn-ghost btn-xs"
+                                onClick={() => setBlock(idx, templatePatch(name))}
+                              >
+                                {name}
+                              </button>
+                            ))}
+                          </div>
+                          <textarea
+                            value={block.description}
+                            onChange={(e) =>
+                              setBlock(idx, { description: e.target.value })
+                            }
+                            placeholder="Block description…"
+                            style={{ marginBottom: "8px" }}
+                          />
+                          <ResultFieldsEditor
+                            block={block}
+                            onChange={(patch) => setBlock(idx, patch)}
+                            hasResults={!!editing.results?.[block.name]}
+                          />
+                          {editing.results?.[block.name] && (
+                            <div className="mt-3">
+                              <div
+                                className="muted small"
+                                style={{
+                                  marginBottom: "8px",
+                                  fontWeight: 700,
+                                  textTransform: "uppercase",
+                                  letterSpacing: "0.06em",
+                                }}
+                              >
+                                Client's result
+                              </div>
+                              <ResultSummary
+                                block={block}
+                                results={editing.results[block.name]}
+                                lookup={prevLookup}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                      {editing.blocks.length < 4 && (
+                        <button className="btn btn-ghost btn-sm" onClick={addBlock}>
+                          + Add Block
+                        </button>
+                      )}
+                    </div>
+                </aside>
               )}
-            </div>
-          );
-        })}
       </div>
 
       <div className="section-header mb-3">
@@ -612,233 +895,6 @@ export function ClientPlan({
         </div>
       )}
 
-      {editing && (
-        <div
-          className="modal-overlay"
-          onClick={(e) => e.target === e.currentTarget && setEditing(null)}
-        >
-          <div className="modal-inner">
-            <div
-              className="modal-header flex-between"
-              style={{ flexWrap: "wrap", gap: "10px" }}
-            >
-              <h3 style={{ color: "#FF6B1A" }}>
-                {editing.id ? "Edit session" : "New session"}
-              </h3>
-              <div className="flex gap-2">
-                {editing.id && (
-                  <button className="btn btn-danger btn-sm" onClick={del}>
-                    {confirmDel ? "Confirm delete" : "Delete"}
-                  </button>
-                )}
-                <button
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setEditing(null)}
-                >
-                  Cancel
-                </button>
-                <button
-                  className="btn btn-primary btn-sm"
-                  disabled={saving}
-                  onClick={save}
-                  style={{ opacity: saving ? 0.6 : 1 }}
-                >
-                  {saving ? "Saving…" : "Save"}
-                </button>
-              </div>
-            </div>
-            <div className="modal-body">
-              {formErr && (
-                <div
-                  style={{
-                    color: "#ff7070",
-                    fontSize: "0.85rem",
-                    marginBottom: "12px",
-                  }}
-                >
-                  {formErr}
-                </div>
-              )}
-              <TemplateBar
-                profile={profile}
-                authUser={authUser}
-                allowApply={!editing.id}
-                getCurrent={() => ({
-                  title: editing.title,
-                  blocks: editing.blocks,
-                })}
-                onApply={(t) =>
-                  setEditing((p) => ({
-                    ...p,
-                    title: p.title || t.title,
-                    blocks: t.blocks,
-                  }))
-                }
-              />
-              {editing.id && (
-                <div className="card mb-3" style={{ padding: "12px 14px" }}>
-                  <div
-                    className="muted small"
-                    style={{
-                      marginBottom: "8px",
-                      fontWeight: 700,
-                      textTransform: "uppercase",
-                      letterSpacing: "0.06em",
-                    }}
-                  >
-                    Copy this session
-                  </div>
-                  <div
-                    className="flex gap-2"
-                    style={{ flexWrap: "wrap", alignItems: "center" }}
-                  >
-                    <select
-                      aria-label="Copy to client"
-                      value={copyClient || client.id}
-                      onChange={(e) => setCopyClient(e.target.value)}
-                      style={{ width: "auto", minWidth: "170px", flex: "1 1 170px" }}
-                    >
-                      {copyOptions.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.id === client.id ? `${c.name} (this client)` : c.name}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="date"
-                      aria-label="Copy to date"
-                      value={copyDate}
-                      onChange={(e) => setCopyDate(e.target.value)}
-                      style={{ width: "auto" }}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={copyBusy}
-                      onClick={copySession}
-                    >
-                      {copyBusy ? "Copying…" : "Copy"}
-                    </button>
-                  </div>
-                  {copyMsg && (
-                    <p className="small mt-2" style={{ color: "#c8bfb0" }}>
-                      {copyMsg}
-                    </p>
-                  )}
-                </div>
-              )}
-              {workouts.some(
-                (w) => w.date === editing.date && w.id !== editing.id,
-              ) && (
-                <p className="muted small mb-3">
-                  This day already has another session. A day can have at most
-                  2.
-                </p>
-              )}
-              <div className="grid-2 mb-3">
-                <div>
-                  <label htmlFor="cw-title">Title</label>
-                  <input
-                    id="cw-title"
-                    value={editing.title}
-                    onChange={(e) =>
-                      setEditing((p) => ({ ...p, title: e.target.value }))
-                    }
-                    placeholder="e.g. Lower body strength"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="cw-date">Date</label>
-                  <input
-                    id="cw-date"
-                    type="date"
-                    value={editing.date}
-                    onChange={(e) =>
-                      setEditing((p) => ({ ...p, date: e.target.value }))
-                    }
-                  />
-                </div>
-              </div>
-              {editing.blocks.map((block, idx) => (
-                <div key={block.name} className="card card-orange mb-3">
-                  <div className="flex-between mb-2">
-                    <span
-                      style={{
-                        fontWeight: 700,
-                        color: BLOCK_COLORS[block.name] || "#FF6B1A",
-                      }}
-                    >
-                      Block {block.name}
-                    </span>
-                    <button
-                      className="btn btn-danger btn-xs"
-                      onClick={() => removeBlock(idx)}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div className="flex gap-2 mb-2" style={{ flexWrap: "wrap" }}>
-                    <span
-                      className="muted small"
-                      style={{ alignSelf: "center" }}
-                    >
-                      Templates:
-                    </span>
-                    {Object.keys(BLOCK_TEMPLATES).map((name) => (
-                      <button
-                        key={name}
-                        type="button"
-                        className="btn btn-ghost btn-xs"
-                        onClick={() => setBlock(idx, templatePatch(name))}
-                      >
-                        {name}
-                      </button>
-                    ))}
-                  </div>
-                  <textarea
-                    value={block.description}
-                    onChange={(e) =>
-                      setBlock(idx, { description: e.target.value })
-                    }
-                    placeholder="Block description…"
-                    style={{ marginBottom: "8px" }}
-                  />
-                  <ResultFieldsEditor
-                    block={block}
-                    onChange={(patch) => setBlock(idx, patch)}
-                    hasResults={!!editing.results?.[block.name]}
-                  />
-                  {editing.results?.[block.name] && (
-                    <div className="mt-3">
-                      <div
-                        className="muted small"
-                        style={{
-                          marginBottom: "8px",
-                          fontWeight: 700,
-                          textTransform: "uppercase",
-                          letterSpacing: "0.06em",
-                        }}
-                      >
-                        Client's result
-                      </div>
-                      <ResultSummary
-                        block={block}
-                        results={editing.results[block.name]}
-                        lookup={prevLookup}
-                      />
-                    </div>
-                  )}
-                </div>
-              ))}
-              {editing.blocks.length < 4 && (
-                <button className="btn btn-ghost btn-sm" onClick={addBlock}>
-                  + Add Block
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

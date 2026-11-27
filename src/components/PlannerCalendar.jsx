@@ -1,4 +1,5 @@
 import { useState } from "react";
+import "../planner.css";
 import { DAYS } from "../lib/dates";
 import { BLOCK_COLORS } from "../lib/constants";
 import { cellFree, cellSessions, weekStats } from "../lib/calendarOps";
@@ -13,6 +14,9 @@ export function PlannerCalendar({
   sessions,
   weeks,
   weekLabel = (w) => `Week ${w}`,
+  dayLabel, // optional (week, weekday) => text shown in the corner of each day, e.g. "24" or "1 Dec"
+  todayKey, // optional "week-weekday" of today
+  copyHint = "Copy this week to the next (replaces it)",
   selectedId,
   hasClip,
   maxWeeks,
@@ -60,7 +64,7 @@ export function PlannerCalendar({
               {st.count > 0 && (
                 <div className="pc-weekbtns">
                   {week < weeks && (
-                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => onCopyToNext(week)} title={`Copy ${weekLabel(week)} to ${weekLabel(week + 1)} (replaces it)`}>
+                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => onCopyToNext(week)} title={copyHint}>
                       Copy ↓
                     </button>
                   )}
@@ -80,7 +84,7 @@ export function PlannerCalendar({
                 <div
                   key={key}
                   role="cell"
-                  className={"pc-cell" + (over === key ? " pc-over" : "")}
+                  className={"pc-cell" + (over === key ? " pc-over" : "") + (todayKey === key ? " pc-today" : "")}
                   onDragOver={(e) => {
                     e.preventDefault();
                     e.dataTransfer.dropEffect = e.altKey || e.ctrlKey || e.metaKey ? "copy" : "move";
@@ -91,6 +95,7 @@ export function PlannerCalendar({
                   }}
                   onDrop={(e) => handleDrop(e, week, weekday)}
                 >
+                  {dayLabel && <div className="pc-date">{dayLabel(week, weekday)}{todayKey === key ? " · today" : ""}</div>}
                   {here.map((s) => (
                     <button
                       key={s.id}
@@ -104,7 +109,6 @@ export function PlannerCalendar({
                         e.dataTransfer.setData("text/plain", s.id);
                         e.dataTransfer.effectAllowed = "copyMove";
                         setDragId(s.id);
-                        onSelect(s.id);
                       }}
                       onDragEnd={() => {
                         setDragId(null);
