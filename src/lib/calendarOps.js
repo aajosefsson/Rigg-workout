@@ -1,0 +1,83 @@
+import { MAX_PER_DAY, MAX_SESSIONS, MAX_WEEKS, newId } from "./programs";
+
+// ─── Calendar operations on a list of sessions ──────────────────────────────────
+// Sessions have { id, week (1-based), weekday (0 = Mon), title, blocks }. Every function is pure:
+// it returns a new list (or null when the change is not allowed) and never changes its input.
+
+export const cellSessions = (sessions, week, weekday) =>
+  sessions.filter((s) => s.week === week && s.weekday === weekday);
+
+export const cellFree = (sessions, week, weekday, ignoreId) =>
+  cellSessions(sessions, week, weekday).filter((s) => s.id !== ignoreId).length < MAX_PER_DAY;
+
+// A deep copy with a new id, placed on week/weekday
+export const cloneSession = (s, week = s.week, weekday = s.weekday) => ({
+  ...s,
+  id: newId(),
+  week,
+  weekday,
+  blocks: s.blocks.map((b) => ({
+    ...b,
+    variables: [...(b.variables || [])],
+    exercises: [...(b.exercises || [])],
+  })),
+});
+
+// Moves one session. null when the target day is full or the position is outside the program.
+export function moveSession(sessions, id, week, weekday) {
+  const s = sessions.find((x) => x.id === id);
+  if (!s || week < 1 || week > MAX_WEEKS || weekday < 0 || weekday > 6) return null;
+  if (s.week === week && s.weekday === weekday) return sessions;
+  if (!cellFree(sessions, week, weekday, id)) return null;
+  return sessions.map((x) => (x.id === id ? { ...x, week, weekday } : x));
+}
+
+// Copies one session to another day. Returns { sessions, id } or null.
+export function copySession(sessions, id, week, weekday) {
+  const s = sessions.find((x) => x.id === id);
+  if (!s || week < 1 || week > MAX_WEEKS || weekday < 0 || weekday > 6) return null;
+  if (sessions.length >= MAX_SESSIONS || !cellFree(sessions, week, weekday)) return null;
+  const copy = cloneSession(s, week, weekday);
+  return { sessions: [...sessions, copy], id: copy.id };
+}
+
+// Copies every session of a week onto another week, replacing what was there.
+export function copyWeek(sessions, from, to) {
+  if (from === to || to < 1 || to > MAX_WEEKS) return null;
+  const source = sessions.filter((s) => s.week === from);
+  if (!source.length) return null;
+  const kept = sessions.filter((s) => s.week !== to);
+  const copies = source.map((s) => cloneSession(s, to, s.weekday));
+  const next = [...kept, ...copies];
+  return next.length > MAX_SESSIONS ? null : next;
+}
+
+// Repeats a week over all following weeks up to lastWeek (inclusive).
+export function repeatWeek(sessions, from, lastWeek) {
+  let cur = sessions;
+  for (let w = from + 1; w <= Math.min(lastWeek, MAX_WEEKS); w++) {
+    const next = copyWeek(cur, from, w);
+    if (!next) return null;
+    cur = next;
+  }
+  return cur === sessions ? null : cur;
+}
+
+export const removeSession = (sessions, id) => sessions.filter((s) => s.id !== id);
+
+// How many weeks the calendar shows: at least `min`, at least the last week that has a session.
+export const visibleWeeks = (sessions, min = 4) =>
+  Math.min(MAX_WEEKS, Math.max(min, ...sessions.map((s) => s.week)));
+
+export function weekStats(sessions, week) {
+  const inWeek = sessions.filter((s) => s.week === week);
+  const days = new Set(inWeek.map((s) => s.weekday)).size;
+  return { count: inWeek.length, days, noRest: days === 7 };
+}
+
+// The next/previous session in the order they are done (null at the ends)
+export function neighbour(sessions, id, dir) {
+  const order = [...sessions].sort((a, b) => a.week - b.week || a.weekday - b.weekday);
+  const i = order.findIndex((s) => s.id === id);
+  return i < 0 ? null : order[i + dir] || null;
+}

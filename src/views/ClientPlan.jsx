@@ -31,6 +31,7 @@ import {
 import { ResultFieldsEditor } from "../components/ResultFieldsEditor";
 import { ProgressPanel } from "../components/ProgressPanel";
 import { ResultSummary } from "../components/ResultSummary";
+import { ClientPrograms } from "../components/ClientPrograms";
 import { makePrevLookup } from "../lib/resultView";
 import { TemplateBar } from "../components/TemplateBar";
 import { entriesFromWorkouts } from "../lib/progress";
@@ -584,6 +585,8 @@ export function ClientPlan({
           {recent.map(sessionRow)}
         </>
       )}
+
+      <ClientPrograms workouts={workouts} />
 
       <div className="flex-between mt-4 mb-3">
         <h4

@@ -14,6 +14,7 @@ import { DeactivatedNotice } from "./components/DeactivatedNotice";
 import { LoginView } from "./views/LoginView";
 import { RegisterView } from "./views/RegisterView";
 import { ClientsView } from "./views/ClientsView";
+import { ProgramsView } from "./views/ProgramsView";
 import { MyPlanView } from "./views/MyPlanView";
 import { MemberView } from "./views/MemberView";
 import { AdminView } from "./views/admin/AdminView";
@@ -136,7 +137,7 @@ export default function App() {
     );
 
   // Which screen is actually shown (derived, so the nav highlight always matches)
-  const PROTECTED = ["classes", "clients", "myplan"];
+  const PROTECTED = ["classes", "clients", "programs", "myplan"];
   const deactivated = !!profile && profile.active === false;
   let current = view;
   if (
@@ -163,8 +164,13 @@ export default function App() {
       tabs.push(
         { id: "classes", label: "Classes" },
         { id: "clients", label: "Clients" },
+        { id: "programs", label: "Programs" },
       );
-    else if (role === "coach") tabs.push({ id: "clients", label: "Clients" });
+    else if (role === "coach")
+      tabs.push(
+        { id: "clients", label: "Clients" },
+        { id: "programs", label: "Programs" },
+      );
     else if (role === "member") tabs.push({ id: "myplan", label: "My Plan" });
   }
 
@@ -341,6 +347,12 @@ export default function App() {
         {current === "clients" &&
           (role === "admin" || role === "coach" ? (
             <ClientsView profile={profile} authUser={authUser} org={org} />
+          ) : (
+            noAccess
+          ))}
+        {current === "programs" &&
+          (role === "admin" || role === "coach" ? (
+            <ProgramsView profile={profile} authUser={authUser} />
           ) : (
             noAccess
           ))}

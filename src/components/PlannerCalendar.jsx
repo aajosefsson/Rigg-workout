@@ -1,0 +1,151 @@
+import { useState } from "react";
+import { DAYS } from "../lib/dates";
+import { BLOCK_COLORS } from "../lib/constants";
+import { cellFree, cellSessions, weekStats } from "../lib/calendarOps";
+
+// Calendar grid: one row per week, one column per weekday, up to two sessions per day.
+// It only shows and reports; the parent owns the data.
+//   sessions   [{ id, week, weekday, title, blocks }]
+//   weeks      number of rows to show
+//   weekLabel  (week) => string
+//   hasClip    true when a session is on the clipboard (empty days then offer "Paste")
+export function PlannerCalendar({
+  sessions,
+  weeks,
+  weekLabel = (w) => `Week ${w}`,
+  selectedId,
+  hasClip,
+  maxWeeks,
+  onSelect,
+  onDrop,
+  onAdd,
+  onPaste,
+  onCopyToNext,
+  onRepeat,
+  onAddWeek,
+}) {
+  const [over, setOver] = useState(null); // "week-weekday" while dragging over it
+  const [dragId, setDragId] = useState(null);
+
+  const handleDrop = (e, week, weekday) => {
+    e.preventDefault();
+    const id = e.dataTransfer.getData("text/plain") || dragId;
+    setOver(null);
+    setDragId(null);
+    if (id) onDrop(id, week, weekday, e.altKey || e.ctrlKey || e.metaKey);
+  };
+
+  return (
+    <div className="pc-scroll">
+      <div className="pc-grid pc-head" role="row">
+        <div />
+        {DAYS.map((d) => (
+          <div key={d} className="pc-dayname" role="columnheader">{d}</div>
+        ))}
+      </div>
+      {Array.from({ length: weeks }, (_, i) => i + 1).map((week) => {
+        const st = weekStats(sessions, week);
+        return (
+          <div key={week} className="pc-grid pc-week" role="row">
+            <div className="pc-weekcol">
+              <div className="pc-weektitle">{weekLabel(week)}</div>
+              <div className="muted small">
+                {st.count} session{st.count !== 1 ? "s" : ""}
+              </div>
+              {st.noRest && (
+                <div className="small" style={{ color: "#ffb347" }} title="Every day of this week has a session">
+                  ⚠ No rest day
+                </div>
+              )}
+              {st.count > 0 && (
+                <div className="pc-weekbtns">
+                  {week < weeks && (
+                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => onCopyToNext(week)} title={`Copy ${weekLabel(week)} to ${weekLabel(week + 1)} (replaces it)`}>
+                      Copy ↓
+                    </button>
+                  )}
+                  {week < weeks && (
+                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => onRepeat(week)} title="Repeat this week over all following weeks">
+                      Repeat ↓↓
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            {DAYS.map((dayName, weekday) => {
+              const key = `${week}-${weekday}`;
+              const here = cellSessions(sessions, week, weekday);
+              const free = cellFree(sessions, week, weekday);
+              return (
+                <div
+                  key={key}
+                  role="cell"
+                  className={"pc-cell" + (over === key ? " pc-over" : "")}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = e.altKey || e.ctrlKey || e.metaKey ? "copy" : "move";
+                    if (over !== key) setOver(key);
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget)) setOver((o) => (o === key ? null : o));
+                  }}
+                  onDrop={(e) => handleDrop(e, week, weekday)}
+                >
+                  {here.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      draggable
+                      className={"pc-session" + (s.id === selectedId ? " pc-selected" : "") + (dragId === s.id ? " pc-dragging" : "")}
+                      aria-pressed={s.id === selectedId}
+                      aria-label={`${weekLabel(week)} ${dayName}: ${s.title || "Untitled session"}`}
+                      onClick={() => onSelect(s.id)}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData("text/plain", s.id);
+                        e.dataTransfer.effectAllowed = "copyMove";
+                        setDragId(s.id);
+                        onSelect(s.id);
+                      }}
+                      onDragEnd={() => {
+                        setDragId(null);
+                        setOver(null);
+                      }}
+                    >
+                      <span className="pc-title">{s.title || "Untitled"}</span>
+                      <span className="pc-bars">
+                        {s.blocks.map((b) => (
+                          <span key={b.name} className="pc-bar" style={{ background: BLOCK_COLORS[b.name] || "#FF6B1A" }} title={`Block ${b.name}`}>
+                            {b.name}
+                          </span>
+                        ))}
+                      </span>
+                      {s.blocks[0]?.description && <span className="pc-line">{s.blocks[0].description}</span>}
+                    </button>
+                  ))}
+                  {free && (
+                    <div className={"pc-empty" + (here.length ? " pc-empty-small" : "")}>
+                      <button type="button" className="pc-add" aria-label={`Add session ${weekLabel(week)} ${dayName}`} onClick={() => onAdd(week, weekday)}>
+                        +
+                      </button>
+                      {hasClip && (
+                        <button type="button" className="pc-paste" onClick={() => onPaste(week, weekday)}>
+                          Paste
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {over === key && <div className="pc-droplabel">Drop to move · hold Alt to copy</div>}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+      {weeks < maxWeeks && (
+        <button type="button" className="btn btn-ghost btn-sm mt-2" onClick={onAddWeek}>
+          + Add week
+        </button>
+      )}
+    </div>
+  );
+}
