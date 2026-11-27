@@ -124,6 +124,7 @@ export function PlannerCalendar({
                         ))}
                       </span>
                       {s.blocks[0]?.description && <span className="pc-line">{s.blocks[0].description}</span>}
+                      {s.extra && <span className="pc-line" style={{ color: "#FF9A4D" }}>{s.extra}</span>}
                     </button>
                   ))}
                   {free && (

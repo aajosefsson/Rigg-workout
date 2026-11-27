@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   BLOCK_COLORS,
   BLOCK_TEMPLATES,
@@ -7,7 +7,6 @@ import {
   templatePatch,
 } from "../../lib/constants";
 import {
-  DAYS,
   MONTHS,
   todayStr,
   formatDate,
@@ -18,6 +17,13 @@ import {
 import { cleanBlock } from "../../lib/resultFields";
 import { ResultFieldsEditor } from "../../components/ResultFieldsEditor";
 import { TemplateBar } from "../../components/TemplateBar";
+import { PlannerCalendar } from "../../components/PlannerCalendar";
+import { dateAt, planCopies, toCalSessions } from "../../lib/clientCalendar";
+
+const CAL_WEEKS = 4;
+// ids are numbers made from the clock; bulk copies need a fresh one each
+let lastWodId = 0;
+const newWodId = () => (lastWodId = Math.max(Date.now(), lastWodId + 1));
 
 // ─── PLANNER ADMIN ─────────────────────────────────────────────────────────────
 export function PlannerAdmin({
@@ -34,13 +40,14 @@ export function PlannerAdmin({
   const today = todayStr();
   const periodMonday = getMondayOfWeek(period.startDate || today);
   const totalWeeks = period.durationWeeks || 8;
+  const maxStart = Math.max(0, totalWeeks - CAL_WEEKS); // first week of the last 4-week window
   const [weekOffset, setWeekOffset] = useState(() => {
     const todayM = getMondayOfWeek(today);
     const diff = Math.round(
       (new Date(todayM + "T12:00:00") - new Date(periodMonday + "T12:00:00")) /
         (7 * 24 * 3600 * 1000),
     );
-    return Math.max(0, Math.min(totalWeeks - 1, diff));
+    return Math.max(0, Math.min(maxStart, diff));
   });
   const [selDate, setSelDate] = useState(null);
   const [editWod, setEditWod] = useState(null);
@@ -49,9 +56,12 @@ export function PlannerAdmin({
   const [copyDate, setCopyDate] = useState("");
   const [copyMsg, setCopyMsg] = useState("");
   const [draftMems, setDraftMems] = useState([]); // participants of a session that isn't saved yet
+  const [clip, setClip] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [editSnap, setEditSnap] = useState("");
+  const panelRef = useRef(null);
 
-  const weekStart = addDays(periodMonday, weekOffset * 7);
-  const weekDates = getWeekDates(weekStart);
+  const weeksShown = Math.min(CAL_WEEKS, totalWeeks - weekOffset);
   const wodsForDate = (date) =>
     period.workouts
       .filter((w) => w.date === date)
@@ -60,24 +70,36 @@ export function PlannerAdmin({
           (a.sessionNumber || 0) - (b.sessionNumber || 0) || a.id - b.id,
       );
 
+  const isDirty =
+    !!editWod && JSON.stringify({ editWod, draftMems }) !== editSnap;
+  const discardOk = () =>
+    !isDirty || window.confirm("Discard your unsaved changes to this session?");
+  const closeEditor = () => {
+    if (!discardOk()) return;
+    setSelDate(null);
+    setEditWod(null);
+  };
+
   // wodId given -> edit that session; otherwise add a new one (max 2 per day)
   const openDay = (date, wodId) => {
     const list = wodsForDate(date);
     if (!wodId && list.length >= 2) return;
+    if (editWod && wodId && wodId === editWod.id) return;
+    if (!discardOk()) return;
     setSelDate(date);
     setModalTab("wod");
     setConfirmDelete(false);
     const ex = wodId ? list.find((w) => w.id === wodId) : null;
-    if (ex) {
-      setEditWod({ ...ex, blocks: ex.blocks.map((b) => ({ ...b })) });
-    } else {
-      setEditWod({
-        ...EMPTY_WOD(),
-        date,
-        sessionNumber: nextSessionNumber(period.workouts),
-      });
-    }
+    const next = ex
+      ? { ...ex, blocks: ex.blocks.map((b) => ({ ...b })) }
+      : {
+          ...EMPTY_WOD(),
+          date,
+          sessionNumber: nextSessionNumber(period.workouts),
+        };
+    setEditWod(next);
     setDraftMems([]);
+    setEditSnap(JSON.stringify({ editWod: next, draftMems: [] }));
     setCopyDate("");
     setCopyMsg("");
   };
@@ -153,6 +175,113 @@ export function PlannerAdmin({
     else if (sessionMems.length < 16) setMems([...sessionMems, name]);
   };
 
+  // ── Calendar: drag to move, Alt-drag to copy, copy/repeat a week ──
+  const editingOpen = !!editWod;
+  useEffect(() => {
+    if (editingOpen && window.innerWidth < 900)
+      panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [editingOpen]);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 8000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const notify = (message, undo) => setToast({ message, undo });
+  const undoable = (fn) => () => {
+    setToast(null);
+    fn();
+    notify("Undone");
+  };
+
+  const windowStart = addDays(periodMonday, weekOffset * 7);
+  const calSessions = toCalSessions(
+    period.workouts.map((w) => ({ ...w, title: `#${w.sessionNumber} ${w.title || "WoD"}` })),
+    windowStart,
+    weeksShown,
+  ).map((s) => {
+    const n = getSessionMembers(s.id).length;
+    return { ...s, extra: n ? `👥 ${n}/16` : "" };
+  });
+  const todayOffset = Math.round(
+    (new Date(today + "T12:00:00") - new Date(windowStart + "T12:00:00")) / 86400000,
+  );
+  const todayCal =
+    todayOffset >= 0 && todayOffset < weeksShown * 7
+      ? `${Math.floor(todayOffset / 7) + 1}-${todayOffset % 7}`
+      : null;
+  const findWod = (id) => period.workouts.find((w) => String(w.id) === String(id));
+  const dayFull = (date, exceptId) =>
+    wodsForDate(date).filter((w) => w.id !== exceptId).length >= 2;
+  // a copy without results or participants (those belong to the original session)
+  const cloneWod = (src, date, id, sessionNumber) => ({
+    ...src,
+    id,
+    date,
+    sessionNumber,
+    blocks: src.blocks.map((b) => ({
+      ...cleanBlock(b),
+      variables: [...(b.variables || [])],
+    })),
+  });
+
+  const onCalSelect = (id) => {
+    const w = findWod(id);
+    if (w) openDay(w.date, w.id);
+  };
+  const onCalAdd = (week, weekday) => openDay(dateAt(windowStart, week, weekday));
+  const onCalDrop = (id, week, weekday, copy) => {
+    const w = findWod(id);
+    const date = dateAt(windowStart, week, weekday);
+    if (!w || (!copy && w.date === date)) return;
+    if (dayFull(date, copy ? null : w.id)) return notify("That day already has 2 sessions.");
+    if (copy) {
+      const nid = newWodId();
+      addWorkout(period.id, cloneWod(w, date, nid, nextSessionNumber(period.workouts)));
+      notify("Session copied", undoable(() => deleteWorkout(period.id, nid)));
+    } else {
+      const from = w.date;
+      updateWorkout(period.id, { ...w, date });
+      if (editWod && editWod.id === w.id) {
+        const moved = { ...editWod, date };
+        setEditWod(moved);
+        setSelDate(date);
+        if (!isDirty) setEditSnap(JSON.stringify({ editWod: moved, draftMems }));
+      }
+      notify("Session moved", undoable(() => updateWorkout(period.id, { ...w, date: from })));
+    }
+  };
+  const onCalPaste = (week, weekday) => {
+    const date = dateAt(windowStart, week, weekday);
+    if (!clip) return;
+    if (dayFull(date)) return notify("That day already has 2 sessions.");
+    const nid = newWodId();
+    addWorkout(period.id, cloneWod(clip, date, nid, nextSessionNumber(period.workouts)));
+    notify("Session pasted", undoable(() => deleteWorkout(period.id, nid)));
+  };
+  // Copies a week onto the following week(s), only into free slots (nothing is overwritten)
+  const copyWeekTo = (week, lastWeek) => {
+    const start = dateAt(windowStart, week, 0);
+    const end = addDays(start, 6);
+    const sources = period.workouts.filter((w) => w.date >= start && w.date <= end);
+    const offsets = [];
+    for (let n = 1; week + n <= lastWeek; n++) offsets.push(n);
+    const { creates, skipped } = planCopies(period.workouts, sources, offsets);
+    if (!creates.length)
+      return notify(skipped ? "Nothing copied: those days are already full." : "Nothing to copy.");
+    const list = [...period.workouts];
+    const ids = [];
+    creates.forEach((c) => {
+      const wod = cloneWod(c.source, c.date, newWodId(), nextSessionNumber(list));
+      list.push(wod);
+      ids.push(wod.id);
+      addWorkout(period.id, wod);
+    });
+    notify(
+      `${ids.length} session${ids.length !== 1 ? "s" : ""} copied${skipped ? `, ${skipped} skipped (day full)` : ""}`,
+      undoable(() => ids.forEach((id) => deleteWorkout(period.id, id))),
+    );
+  };
+
   const allWeeks = Array.from({ length: totalWeeks }, (_, i) =>
     getWeekDates(addDays(periodMonday, i * 7)),
   );
@@ -161,15 +290,15 @@ export function PlannerAdmin({
     <div>
       <div className="flex-between mb-4">
         <h3 style={{ fontSize: "1.2rem" }}>
-          Week {weekOffset + 1} of {totalWeeks}
+          Weeks {weekOffset + 1}–{weekOffset + weeksShown} of {totalWeeks}
         </h3>
         <div className="flex gap-2">
           <button
             className="btn btn-ghost btn-sm"
-            onClick={() => setWeekOffset((w) => Math.max(0, w - 1))}
+            onClick={() => setWeekOffset((w) => Math.max(0, w - CAL_WEEKS))}
             disabled={weekOffset <= 0}
           >
-            ← Prev
+            ← Earlier
           </button>
           <button
             className="btn btn-ghost btn-sm"
@@ -180,7 +309,7 @@ export function PlannerAdmin({
                   new Date(periodMonday + "T12:00:00")) /
                   (7 * 24 * 3600 * 1000),
               );
-              setWeekOffset(Math.max(0, Math.min(totalWeeks - 1, diff)));
+              setWeekOffset(Math.max(0, Math.min(maxStart, diff)));
             }}
           >
             This Week
@@ -188,168 +317,411 @@ export function PlannerAdmin({
           <button
             className="btn btn-ghost btn-sm"
             onClick={() =>
-              setWeekOffset((w) => Math.min(totalWeeks - 1, w + 1))
+              setWeekOffset((w) => Math.min(maxStart, w + CAL_WEEKS))
             }
-            disabled={weekOffset >= totalWeeks - 1}
+            disabled={weekOffset >= maxStart}
           >
-            Next →
+            Later →
           </button>
         </div>
       </div>
 
-      {/* Week grid */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(7,1fr)",
-          gap: "8px",
-          marginBottom: "32px",
-        }}
-      >
-        {weekDates.map((date, i) => {
-          const list = wodsForDate(date);
-          const d = new Date(date + "T12:00:00");
-          return (
-            <div
-              key={date}
-              className={`week-day-card ${date === today ? "today-card" : ""} ${list.length ? "has-wod-card" : ""}`}
-              onClick={() => {
-                if (list.length <= 1) openDay(date, list[0]?.id);
-              }}
-              style={{ position: "relative" }}
-            >
-              {date === today && (
-                <span
-                  style={{
-                    position: "absolute",
-                    top: "6px",
-                    right: "6px",
-                    fontSize: "0.6rem",
-                    fontWeight: 800,
-                    letterSpacing: "0.05em",
-                    color: "#FF6B1A",
-                  }}
-                >
-                  ● TODAY
-                </span>
-              )}
-              <div
-                style={{
-                  fontSize: "0.72rem",
-                  color: "#8a7a6a",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  marginBottom: "4px",
-                }}
-              >
-                {DAYS[i]}
-              </div>
-              <div
-                style={{
-                  fontSize: "1.2rem",
-                  fontWeight: 700,
-                  marginBottom: "6px",
-                }}
-              >
-                {d.getDate()}
-              </div>
-              {list.length > 0 ? (
-                <>
-                  {list.map((wod) => {
-                    const participants = getSessionMembers(wod.id);
-                    return (
-                      <div
-                        key={wod.id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openDay(date, wod.id);
-                        }}
-                        style={{ marginBottom: "8px", cursor: "pointer" }}
-                      >
-                        <div
-                          className="session-tag"
-                          style={{ fontSize: "0.68rem", padding: "2px 7px" }}
-                        >
-                          #{wod.sessionNumber}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: "0.75rem",
-                            marginTop: "4px",
-                            color: "#c8bfb0",
-                          }}
-                        >
-                          {wod.title || "WoD"}
-                        </div>
-                        <div
-                          style={{
-                            marginTop: "6px",
-                            display: "flex",
-                            gap: "3px",
-                          }}
-                        >
-                          {wod.blocks.map((b) => (
-                            <span
-                              key={b.name}
-                              style={{
-                                width: "12px",
-                                height: "12px",
-                                borderRadius: "3px",
-                                background: BLOCK_COLORS[b.name] || "#FF6B1A",
-                                display: "inline-block",
-                              }}
-                            />
-                          ))}
-                        </div>
-                        {participants.length > 0 && (
-                          <div
-                            style={{
-                              marginTop: "6px",
-                              fontSize: "0.68rem",
-                              color: "#FF9A4D",
-                            }}
-                          >
-                            👥 {participants.length}/16
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                  {list.length < 2 && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      style={{
-                        marginTop: "2px",
-                        fontSize: "0.65rem",
-                        padding: "3px 6px",
-                        whiteSpace: "normal",
-                        lineHeight: 1.2,
-                        textAlign: "left",
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openDay(date);
-                      }}
-                    >
-                      + Add session
-                    </button>
-                  )}
-                </>
-              ) : (
-                <div
-                  style={{
-                    fontSize: "0.75rem",
-                    color: "rgba(255,255,255,0.2)",
-                    marginTop: "8px",
-                  }}
-                >
-                  + Add WoD
-                </div>
+      <div className="pc-layout" style={{ marginBottom: "24px" }}>
+        <div className="pc-main" style={{ position: "relative" }}>
+          <PlannerCalendar
+            sessions={calSessions}
+            weeks={weeksShown}
+            maxWeeks={weeksShown}
+            weekLabel={(w) => `Week ${weekOffset + w}`}
+            dayLabel={(w, wd) => {
+              const d = new Date(dateAt(windowStart, w, wd) + "T12:00:00");
+              return d.getDate() === 1 || (w === 1 && wd === 0)
+                ? `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`
+                : String(d.getDate());
+            }}
+            todayKey={todayCal}
+            copyHint="Copy this week's sessions to the next week (only into free days)"
+            hasClip={!!clip}
+            selectedId={editWod?.id ?? null}
+            onSelect={onCalSelect}
+            onDrop={onCalDrop}
+            onAdd={onCalAdd}
+            onPaste={onCalPaste}
+            onCopyToNext={(w) => copyWeekTo(w, w + 1)}
+            onRepeat={(w) => copyWeekTo(w, weeksShown)}
+          />
+          <p className="muted small mt-2">
+            Click a session to edit it · drag to move it · hold Alt while dropping to copy.
+            {clip ? ` Copied: ${clip.title || "session"}. Click Paste on a day.` : ""}
+          </p>
+          {toast && (
+            <div className="pc-toast" role="status" style={{ position: "fixed", bottom: "24px" }}>
+              <span>{toast.message}</span>
+              {toast.undo && (
+                <button className="btn btn-ghost btn-xs" onClick={toast.undo}>Undo</button>
               )}
             </div>
-          );
-        })}
+          )}
+        </div>
+        {selDate && editWod && (
+                <aside className="pc-side pc-side-page card" ref={panelRef} aria-label="Session editor">
+                    {/* Modal header — a true fixed header, not part of the scrolling body, so Save/Cancel/Delete are always reachable with no gap */}
+                    <div
+                      className="pc-sidehead flex-between"
+                      style={{ flexWrap: "wrap", gap: "10px" }}
+                    >
+                      <h3 style={{ color: "#FF6B1A" }}>{formatDate(selDate)}</h3>
+                      <div className="flex gap-2">
+                        <button className="btn btn-danger btn-sm" onClick={deleteDay}>
+                          {confirmDelete ? "Confirm delete" : "Delete"}
+                        </button>
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          onClick={closeEditor}
+                        >
+                          {isDirty ? "Cancel" : "Close"}
+                        </button>
+                        <button className="btn btn-primary btn-sm" onClick={saveWod}>
+                          Save
+                        </button>
+                      </div>
+                    </div>
+        
+                    <div className="pc-sidebody">
+                      {/* Modal tabs */}
+                      <div
+                        style={{
+                          display: "flex",
+                          borderBottom: "1px solid rgba(255,255,255,0.07)",
+                          marginBottom: "18px",
+                        }}
+                      >
+                        {[
+                          ["wod", "WoD"],
+                          ["participants", `Participants (${sessionMems.length}/16)`],
+                        ].map(([k, l]) => (
+                          <button
+                            key={k}
+                            style={{
+                              padding: "7px 16px",
+                              border: "none",
+                              background: "transparent",
+                              cursor: "pointer",
+                              color: modalTab === k ? "#FF6B1A" : "#8a7a6a",
+                              fontFamily: "'Barlow',sans-serif",
+                              fontSize: "0.85rem",
+                              fontWeight: 600,
+                              borderBottom:
+                                modalTab === k
+                                  ? "2px solid #FF6B1A"
+                                  : "2px solid transparent",
+                              marginBottom: "-1px",
+                              transition: "all 0.15s",
+                            }}
+                            onClick={() => setModalTab(k)}
+                          >
+                            {l}
+                          </button>
+                        ))}
+                      </div>
+        
+                      {/* WoD tab */}
+                      {modalTab === "wod" && (
+                        <>
+                          {profile && authUser && (
+                            <TemplateBar
+                              profile={profile}
+                              authUser={authUser}
+                              allowApply={!isSavedWod}
+                              getCurrent={() => ({
+                                title: editWod.title,
+                                blocks: editWod.blocks,
+                              })}
+                              onApply={(t) =>
+                                setEditWod((p) => ({
+                                  ...p,
+                                  title: p.title || t.title,
+                                  blocks: t.blocks,
+                                }))
+                              }
+                            />
+                          )}
+                          {isSavedWod && (
+                            <div className="card mb-3" style={{ padding: "12px 14px" }}>
+                              <div
+                                className="muted small"
+                                style={{
+                                  marginBottom: "8px",
+                                  fontWeight: 700,
+                                  textTransform: "uppercase",
+                                  letterSpacing: "0.06em",
+                                }}
+                              >
+                                Copy this session
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm mb-2"
+                                onClick={() => {
+                                  setClip({ ...editWod });
+                                  setSelDate(null);
+                                  setEditWod(null);
+                                  notify("Copied. Click Paste on any day in the calendar.");
+                                }}
+                              >
+                                Copy to paste in the calendar
+                              </button>
+                              <div
+                                className="flex gap-2"
+                                style={{ flexWrap: "wrap", alignItems: "center" }}
+                              >
+                                <input
+                                  type="date"
+                                  aria-label="Copy to date"
+                                  value={copyDate}
+                                  onChange={(e) => setCopyDate(e.target.value)}
+                                  style={{ width: "auto" }}
+                                />
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={copyWod}
+                                >
+                                  Copy to this day
+                                </button>
+                              </div>
+                              {copyMsg && (
+                                <p className="small mt-2" style={{ color: "#c8bfb0" }}>
+                                  {copyMsg}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          <div className="grid-2 mb-3">
+                            <div>
+                              <label>WoD Title</label>
+                              <input
+                                value={editWod.title}
+                                onChange={(e) =>
+                                  setEditWod((p) => ({ ...p, title: e.target.value }))
+                                }
+                                placeholder="Session name"
+                              />
+                            </div>
+                            <div>
+                              <label>Session #</label>
+                              <input
+                                type="number"
+                                value={editWod.sessionNumber}
+                                onChange={(e) =>
+                                  setEditWod((p) => ({
+                                    ...p,
+                                    sessionNumber: Number(e.target.value),
+                                  }))
+                                }
+                              />
+                            </div>
+                          </div>
+                          {editWod.blocks.map((block, idx) => (
+                            <div key={idx} className="card card-orange mb-3">
+                              <div className="flex-between mb-2">
+                                <span
+                                  style={{
+                                    fontWeight: 700,
+                                    color: BLOCK_COLORS[block.name] || "#FF6B1A",
+                                  }}
+                                >
+                                  Block {block.name}
+                                </span>
+                                <button
+                                  className="btn btn-danger btn-xs"
+                                  onClick={() =>
+                                    setEditWod((p) => ({
+                                      ...p,
+                                      blocks: p.blocks.filter((_, i) => i !== idx),
+                                    }))
+                                  }
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                              <div
+                                className="flex gap-2 mb-2"
+                                style={{ flexWrap: "wrap" }}
+                              >
+                                <span
+                                  className="muted small"
+                                  style={{ alignSelf: "center" }}
+                                >
+                                  Templates:
+                                </span>
+                                {Object.keys(BLOCK_TEMPLATES).map((name) => (
+                                  <button
+                                    key={name}
+                                    type="button"
+                                    className="btn btn-ghost btn-xs"
+                                    onClick={() =>
+                                      setEditWod((p) => ({
+                                        ...p,
+                                        blocks: p.blocks.map((b, i) =>
+                                          i === idx
+                                            ? { ...b, ...templatePatch(name) }
+                                            : b,
+                                        ),
+                                      }))
+                                    }
+                                  >
+                                    {name}
+                                  </button>
+                                ))}
+                              </div>
+                              <textarea
+                                value={block.description}
+                                onChange={(e) =>
+                                  setEditWod((p) => ({
+                                    ...p,
+                                    blocks: p.blocks.map((b, i) =>
+                                      i === idx
+                                        ? { ...b, description: e.target.value }
+                                        : b,
+                                    ),
+                                  }))
+                                }
+                                placeholder="Block description…"
+                                style={{ marginBottom: "8px" }}
+                              />
+                              <ResultFieldsEditor
+                                block={block}
+                                onChange={(patch) =>
+                                  setEditWod((p) => ({
+                                    ...p,
+                                    blocks: p.blocks.map((b, i) =>
+                                      i === idx ? { ...b, ...patch } : b,
+                                    ),
+                                  }))
+                                }
+                              />
+                            </div>
+                          ))}
+                          {editWod.blocks.length < 4 && (
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => {
+                                const n = ["A", "B", "C", "D"],
+                                  u = editWod.blocks.map((b) => b.name),
+                                  next = n.find((x) => !u.includes(x));
+                                if (next)
+                                  setEditWod((p) => ({
+                                    ...p,
+                                    blocks: [
+                                      ...p.blocks,
+                                      {
+                                        name: next,
+                                        description: "",
+                                        variables: ["Rounds"],
+                                      },
+                                    ],
+                                  }));
+                              }}
+                            >
+                              + Add Block
+                            </button>
+                          )}
+                        </>
+                      )}
+        
+                      {/* Participants tab */}
+                      {modalTab === "participants" && (
+                        <div>
+                          <div className="flex-between mb-3">
+                            <p style={{ fontSize: "0.85rem", color: "#c8bfb0" }}>
+                              Select up to 16 participants for this session.
+                            </p>
+                            {sessionMems.length > 0 && (
+                              <button
+                                className="btn btn-ghost btn-xs"
+                                onClick={() => setMems([])}
+                              >
+                                Clear all
+                              </button>
+                            )}
+                          </div>
+        
+                          {memberRoster.length === 0 ? (
+                            <p className="muted small">
+                              No members in roster yet. Add members in the Members tab
+                              first.
+                            </p>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              {memberRoster.map((name) => {
+                                const isIn = sessionMems.includes(name);
+                                const isFull = !isIn && sessionMems.length >= 16;
+                                return (
+                                  <button
+                                    key={name}
+                                    className={`member-pill ${isIn ? "active" : ""}`}
+                                    onClick={() => toggleParticipant(name)}
+                                    disabled={isFull}
+                                    style={
+                                      isFull
+                                        ? { opacity: 0.35, cursor: "not-allowed" }
+                                        : {}
+                                    }
+                                  >
+                                    {isIn ? "✓ " : ""}
+                                    {name}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+        
+                          {sessionMems.length > 0 && (
+                            <div
+                              style={{
+                                marginTop: "16px",
+                                paddingTop: "14px",
+                                borderTop: "1px solid rgba(255,255,255,0.07)",
+                              }}
+                            >
+                              <p
+                                style={{
+                                  fontSize: "0.75rem",
+                                  color: "#8a7a6a",
+                                  fontWeight: 700,
+                                  textTransform: "uppercase",
+                                  letterSpacing: "0.06em",
+                                  marginBottom: "8px",
+                                }}
+                              >
+                                Registered ({sessionMems.length})
+                              </p>
+                              <div className="flex flex-wrap gap-2">
+                                {sessionMems.map((name) => (
+                                  <span
+                                    key={name}
+                                    style={{
+                                      padding: "4px 10px",
+                                      borderRadius: "20px",
+                                      background: "rgba(255,107,26,0.12)",
+                                      border: "1px solid rgba(255,107,26,0.25)",
+                                      color: "#FF9A4D",
+                                      fontSize: "0.8rem",
+                                      fontWeight: 600,
+                                    }}
+                                  >
+                                    {name}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                </aside>
+              )}
       </div>
 
       {/* 8-week overview */}
@@ -384,9 +756,9 @@ export function PlannerAdmin({
           return (
             <div
               key={wi}
-              className={`card ${weekOffset === wi ? "card-orange" : ""}`}
+              className={`card ${wi >= weekOffset && wi < weekOffset + weeksShown ? "card-orange" : ""}`}
               style={{ padding: "10px 16px", cursor: "pointer" }}
-              onClick={() => setWeekOffset(wi)}
+              onClick={() => setWeekOffset(Math.min(wi, maxStart))}
             >
               <div className="flex-between">
                 <span style={{ fontSize: "0.82rem", fontWeight: 600 }}>
@@ -428,364 +800,6 @@ export function PlannerAdmin({
         })}
       </div>
 
-      {/* Day modal */}
-      {selDate && editWod && (
-        <div
-          className="modal-overlay"
-          onClick={(e) =>
-            e.target === e.currentTarget && (setSelDate(null), setEditWod(null))
-          }
-        >
-          <div className="modal-inner">
-            {/* Modal header — a true fixed header, not part of the scrolling body, so Save/Cancel/Delete are always reachable with no gap */}
-            <div
-              className="modal-header flex-between"
-              style={{ flexWrap: "wrap", gap: "10px" }}
-            >
-              <h3 style={{ color: "#FF6B1A" }}>{formatDate(selDate)}</h3>
-              <div className="flex gap-2">
-                <button className="btn btn-danger btn-sm" onClick={deleteDay}>
-                  {confirmDelete ? "Confirm delete" : "Delete"}
-                </button>
-                <button
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => {
-                    setSelDate(null);
-                    setEditWod(null);
-                  }}
-                >
-                  Cancel
-                </button>
-                <button className="btn btn-primary btn-sm" onClick={saveWod}>
-                  Save
-                </button>
-              </div>
-            </div>
-
-            <div className="modal-body">
-              {/* Modal tabs */}
-              <div
-                style={{
-                  display: "flex",
-                  borderBottom: "1px solid rgba(255,255,255,0.07)",
-                  marginBottom: "18px",
-                }}
-              >
-                {[
-                  ["wod", "WoD"],
-                  ["participants", `Participants (${sessionMems.length}/16)`],
-                ].map(([k, l]) => (
-                  <button
-                    key={k}
-                    style={{
-                      padding: "7px 16px",
-                      border: "none",
-                      background: "transparent",
-                      cursor: "pointer",
-                      color: modalTab === k ? "#FF6B1A" : "#8a7a6a",
-                      fontFamily: "'Barlow',sans-serif",
-                      fontSize: "0.85rem",
-                      fontWeight: 600,
-                      borderBottom:
-                        modalTab === k
-                          ? "2px solid #FF6B1A"
-                          : "2px solid transparent",
-                      marginBottom: "-1px",
-                      transition: "all 0.15s",
-                    }}
-                    onClick={() => setModalTab(k)}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
-
-              {/* WoD tab */}
-              {modalTab === "wod" && (
-                <>
-                  {profile && authUser && (
-                    <TemplateBar
-                      profile={profile}
-                      authUser={authUser}
-                      allowApply={!isSavedWod}
-                      getCurrent={() => ({
-                        title: editWod.title,
-                        blocks: editWod.blocks,
-                      })}
-                      onApply={(t) =>
-                        setEditWod((p) => ({
-                          ...p,
-                          title: p.title || t.title,
-                          blocks: t.blocks,
-                        }))
-                      }
-                    />
-                  )}
-                  {isSavedWod && (
-                    <div className="card mb-3" style={{ padding: "12px 14px" }}>
-                      <div
-                        className="muted small"
-                        style={{
-                          marginBottom: "8px",
-                          fontWeight: 700,
-                          textTransform: "uppercase",
-                          letterSpacing: "0.06em",
-                        }}
-                      >
-                        Copy this session
-                      </div>
-                      <div
-                        className="flex gap-2"
-                        style={{ flexWrap: "wrap", alignItems: "center" }}
-                      >
-                        <input
-                          type="date"
-                          aria-label="Copy to date"
-                          value={copyDate}
-                          onChange={(e) => setCopyDate(e.target.value)}
-                          style={{ width: "auto" }}
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={copyWod}
-                        >
-                          Copy to this day
-                        </button>
-                      </div>
-                      {copyMsg && (
-                        <p className="small mt-2" style={{ color: "#c8bfb0" }}>
-                          {copyMsg}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  <div className="grid-2 mb-3">
-                    <div>
-                      <label>WoD Title</label>
-                      <input
-                        value={editWod.title}
-                        onChange={(e) =>
-                          setEditWod((p) => ({ ...p, title: e.target.value }))
-                        }
-                        placeholder="Session name"
-                      />
-                    </div>
-                    <div>
-                      <label>Session #</label>
-                      <input
-                        type="number"
-                        value={editWod.sessionNumber}
-                        onChange={(e) =>
-                          setEditWod((p) => ({
-                            ...p,
-                            sessionNumber: Number(e.target.value),
-                          }))
-                        }
-                      />
-                    </div>
-                  </div>
-                  {editWod.blocks.map((block, idx) => (
-                    <div key={idx} className="card card-orange mb-3">
-                      <div className="flex-between mb-2">
-                        <span
-                          style={{
-                            fontWeight: 700,
-                            color: BLOCK_COLORS[block.name] || "#FF6B1A",
-                          }}
-                        >
-                          Block {block.name}
-                        </span>
-                        <button
-                          className="btn btn-danger btn-xs"
-                          onClick={() =>
-                            setEditWod((p) => ({
-                              ...p,
-                              blocks: p.blocks.filter((_, i) => i !== idx),
-                            }))
-                          }
-                        >
-                          ✕
-                        </button>
-                      </div>
-                      <div
-                        className="flex gap-2 mb-2"
-                        style={{ flexWrap: "wrap" }}
-                      >
-                        <span
-                          className="muted small"
-                          style={{ alignSelf: "center" }}
-                        >
-                          Templates:
-                        </span>
-                        {Object.keys(BLOCK_TEMPLATES).map((name) => (
-                          <button
-                            key={name}
-                            type="button"
-                            className="btn btn-ghost btn-xs"
-                            onClick={() =>
-                              setEditWod((p) => ({
-                                ...p,
-                                blocks: p.blocks.map((b, i) =>
-                                  i === idx
-                                    ? { ...b, ...templatePatch(name) }
-                                    : b,
-                                ),
-                              }))
-                            }
-                          >
-                            {name}
-                          </button>
-                        ))}
-                      </div>
-                      <textarea
-                        value={block.description}
-                        onChange={(e) =>
-                          setEditWod((p) => ({
-                            ...p,
-                            blocks: p.blocks.map((b, i) =>
-                              i === idx
-                                ? { ...b, description: e.target.value }
-                                : b,
-                            ),
-                          }))
-                        }
-                        placeholder="Block description…"
-                        style={{ marginBottom: "8px" }}
-                      />
-                      <ResultFieldsEditor
-                        block={block}
-                        onChange={(patch) =>
-                          setEditWod((p) => ({
-                            ...p,
-                            blocks: p.blocks.map((b, i) =>
-                              i === idx ? { ...b, ...patch } : b,
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                  ))}
-                  {editWod.blocks.length < 4 && (
-                    <button
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => {
-                        const n = ["A", "B", "C", "D"],
-                          u = editWod.blocks.map((b) => b.name),
-                          next = n.find((x) => !u.includes(x));
-                        if (next)
-                          setEditWod((p) => ({
-                            ...p,
-                            blocks: [
-                              ...p.blocks,
-                              {
-                                name: next,
-                                description: "",
-                                variables: ["Rounds"],
-                              },
-                            ],
-                          }));
-                      }}
-                    >
-                      + Add Block
-                    </button>
-                  )}
-                </>
-              )}
-
-              {/* Participants tab */}
-              {modalTab === "participants" && (
-                <div>
-                  <div className="flex-between mb-3">
-                    <p style={{ fontSize: "0.85rem", color: "#c8bfb0" }}>
-                      Select up to 16 participants for this session.
-                    </p>
-                    {sessionMems.length > 0 && (
-                      <button
-                        className="btn btn-ghost btn-xs"
-                        onClick={() => setMems([])}
-                      >
-                        Clear all
-                      </button>
-                    )}
-                  </div>
-
-                  {memberRoster.length === 0 ? (
-                    <p className="muted small">
-                      No members in roster yet. Add members in the Members tab
-                      first.
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {memberRoster.map((name) => {
-                        const isIn = sessionMems.includes(name);
-                        const isFull = !isIn && sessionMems.length >= 16;
-                        return (
-                          <button
-                            key={name}
-                            className={`member-pill ${isIn ? "active" : ""}`}
-                            onClick={() => toggleParticipant(name)}
-                            disabled={isFull}
-                            style={
-                              isFull
-                                ? { opacity: 0.35, cursor: "not-allowed" }
-                                : {}
-                            }
-                          >
-                            {isIn ? "✓ " : ""}
-                            {name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {sessionMems.length > 0 && (
-                    <div
-                      style={{
-                        marginTop: "16px",
-                        paddingTop: "14px",
-                        borderTop: "1px solid rgba(255,255,255,0.07)",
-                      }}
-                    >
-                      <p
-                        style={{
-                          fontSize: "0.75rem",
-                          color: "#8a7a6a",
-                          fontWeight: 700,
-                          textTransform: "uppercase",
-                          letterSpacing: "0.06em",
-                          marginBottom: "8px",
-                        }}
-                      >
-                        Registered ({sessionMems.length})
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {sessionMems.map((name) => (
-                          <span
-                            key={name}
-                            style={{
-                              padding: "4px 10px",
-                              borderRadius: "20px",
-                              background: "rgba(255,107,26,0.12)",
-                              border: "1px solid rgba(255,107,26,0.25)",
-                              color: "#FF9A4D",
-                              fontSize: "0.8rem",
-                              fontWeight: 600,
-                            }}
-                          >
-                            {name}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
