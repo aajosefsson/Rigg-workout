@@ -18,6 +18,7 @@ import { cleanBlock } from "../../lib/resultFields";
 import { ResultFieldsEditor } from "../../components/ResultFieldsEditor";
 import { TemplateBar } from "../../components/TemplateBar";
 import { PlannerCalendar } from "../../components/PlannerCalendar";
+import { HandoutDialog } from "../../components/HandoutDialog";
 import { dateAt, planCopies, toCalSessions } from "../../lib/clientCalendar";
 
 const CAL_WEEKS = 4;
@@ -51,6 +52,7 @@ export function PlannerAdmin({
   });
   const [selDate, setSelDate] = useState(null);
   const [editWod, setEditWod] = useState(null);
+  const [handout, setHandout] = useState(false);
   const [modalTab, setModalTab] = useState("wod"); // "wod" | "participants"
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copyDate, setCopyDate] = useState("");
@@ -363,6 +365,9 @@ export function PlannerAdmin({
             </div>
           )}
         </div>
+        {handout && editWod && (
+          <HandoutDialog session={editWod} dateLabel={selDate ? formatDate(selDate) : ""} onClose={() => setHandout(false)} />
+        )}
         {selDate && editWod && (
                 <aside className="pc-side pc-side-page card" ref={panelRef} aria-label="Session editor">
                     {/* Modal header — a true fixed header, not part of the scrolling body, so Save/Cancel/Delete are always reachable with no gap */}
@@ -372,6 +377,9 @@ export function PlannerAdmin({
                     >
                       <h3 style={{ color: "#FF6B1A" }}>{formatDate(selDate)}</h3>
                       <div className="flex gap-2">
+                        <button className="btn btn-ghost btn-sm" onClick={() => setHandout(true)}>
+                          Hand-out
+                        </button>
                         <button className="btn btn-danger btn-sm" onClick={deleteDay}>
                           {confirmDelete ? "Confirm delete" : "Delete"}
                         </button>

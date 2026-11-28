@@ -32,6 +32,7 @@ import { ResultSummary } from "../components/ResultSummary";
 import { ClientPrograms } from "../components/ClientPrograms";
 import { CheckInsPanel } from "../components/CheckInsPanel";
 import { PlanCheckInsDialog } from "../components/PlanCheckInsDialog";
+import { HandoutDialog } from "../components/HandoutDialog";
 import { makePrevLookup } from "../lib/resultView";
 import { TemplateBar } from "../components/TemplateBar";
 import { entriesFromWorkouts } from "../lib/progress";
@@ -67,6 +68,7 @@ export function ClientPlan({
   const [clip, setClip] = useState(null);
   const [editSnap, setEditSnap] = useState("");
   const [planCi, setPlanCi] = useState(false);
+  const [handout, setHandout] = useState(false);
   const panelRef = useRef(null);
   const [toast, setToast] = useState(null);
   const copyOptions = allClients.some((c) => c.id === client.id)
@@ -517,6 +519,13 @@ export function ClientPlan({
           + Plan check-ins
         </button>
       </div>
+      {handout && editing && (
+        <HandoutDialog
+          session={editing}
+          dateLabel={editing.date ? formatDate(editing.date) : ""}
+          onClose={() => setHandout(false)}
+        />
+      )}
       {planCi && (
         <PlanCheckInsDialog
           clients={copyOptions}
@@ -621,6 +630,9 @@ export function ClientPlan({
                         {editing.id ? "Edit session" : "New session"}
                       </h3>
                       <div className="flex gap-2">
+                        <button className="btn btn-ghost btn-sm" onClick={() => setHandout(true)}>
+                          Hand-out
+                        </button>
                         {editing.id && (
                           <button className="btn btn-danger btn-sm" onClick={del}>
                             {confirmDel ? "Confirm delete" : "Delete"}
