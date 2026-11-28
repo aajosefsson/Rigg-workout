@@ -31,6 +31,7 @@ import { ProgressPanel } from "../components/ProgressPanel";
 import { ResultSummary } from "../components/ResultSummary";
 import { ClientPrograms } from "../components/ClientPrograms";
 import { CheckInsPanel } from "../components/CheckInsPanel";
+import { PlanCheckInsDialog } from "../components/PlanCheckInsDialog";
 import { makePrevLookup } from "../lib/resultView";
 import { TemplateBar } from "../components/TemplateBar";
 import { entriesFromWorkouts } from "../lib/progress";
@@ -65,6 +66,7 @@ export function ClientPlan({
   const [copyMsg, setCopyMsg] = useState("");
   const [clip, setClip] = useState(null);
   const [editSnap, setEditSnap] = useState("");
+  const [planCi, setPlanCi] = useState(false);
   const panelRef = useRef(null);
   const [toast, setToast] = useState(null);
   const copyOptions = allClients.some((c) => c.id === client.id)
@@ -507,9 +509,23 @@ export function ClientPlan({
       className="page"
       style={{ position: "relative", zIndex: 1, maxWidth: "1500px" }}
     >
-      <button className="btn btn-ghost btn-sm mb-3" onClick={onBack}>
-        ← All clients
-      </button>
+      <div className="flex-between mb-3">
+        <button className="btn btn-ghost btn-sm" onClick={onBack}>
+          ← All clients
+        </button>
+        <button className="btn btn-primary btn-sm" onClick={() => setPlanCi(true)}>
+          + Plan check-ins
+        </button>
+      </div>
+      {planCi && (
+        <PlanCheckInsDialog
+          clients={copyOptions}
+          preselected={[client.id]}
+          profile={profile}
+          authUser={authUser}
+          onClose={() => setPlanCi(false)}
+        />
+      )}
       <div className="mb-4">
         <h1 style={{ fontSize: "2rem", color: "#FF6B1A" }}>{client.name}</h1>
         <p className="muted small">
@@ -872,7 +888,7 @@ export function ClientPlan({
 
       <ClientPrograms workouts={workouts} />
 
-      <CheckInsPanel client={client} profile={profile} authUser={authUser} coachName={coachName} />
+      <CheckInsPanel client={client} profile={profile} authUser={authUser} coachName={coachName} onPlan={() => setPlanCi(true)} />
 
       <div className="flex-between mt-4 mb-3">
         <h4

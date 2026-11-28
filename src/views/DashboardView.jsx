@@ -4,6 +4,7 @@ import { db } from "../firebase";
 import { formatDate, todayStr } from "../lib/dates";
 import { buildCheckIns } from "../lib/checkins";
 import { StatusChip } from "../components/CheckInsPanel";
+import { PlanCheckInsDialog } from "../components/PlanCheckInsDialog";
 import {
   FILTERS,
   FLAG_LABEL,
@@ -46,6 +47,7 @@ export function DashboardView({ profile, authUser, onOpenClient }) {
   const [people, setPeople] = useState(null);
   const [workouts, setWorkouts] = useState(null);
   const [checkIns, setCheckIns] = useState(null);
+  const [planOpen, setPlanOpen] = useState(false);
   const [err, setErr] = useState(false);
   const [tab, setTab] = useState("today");
   const [filter, setFilter] = useState("attention");
@@ -91,7 +93,12 @@ export function DashboardView({ profile, authUser, onOpenClient }) {
   data.checkIns = buildCheckIns(checkIns || [], (id) => (byId[id] ? byId[id].name || byId[id].email || "" : ""), today);
 
   return (
+    <>
+    {planOpen && (
+      <PlanCheckInsDialog clients={clients} profile={profile} authUser={authUser} onClose={() => setPlanOpen(false)} />
+    )}
     <Dashboard
+      onPlanCheckIns={() => setPlanOpen(true)}
       data={data}
       today={today}
       loading={people === null || workouts === null}
@@ -105,6 +112,7 @@ export function DashboardView({ profile, authUser, onOpenClient }) {
       setCoachFilter={setCoachFilter}
       onOpenClient={onOpenClient}
     />
+    </>
   );
 }
 
@@ -121,6 +129,7 @@ export function Dashboard({
   coachFilter,
   setCoachFilter,
   onOpenClient,
+  onPlanCheckIns,
 }) {
   const counts = filterCounts(data.rows);
   const goAll = (key) => {
@@ -178,9 +187,9 @@ export function Dashboard({
           <p className="muted">No clients yet. Invite a client under Clients and they will show up here.</p>
         </div>
       ) : tab === "today" ? (
-        <TodayTab data={data} today={today} goAll={goAll} goCheckIns={() => setTab("checkins")} onOpenClient={onOpenClient} />
+        <TodayTab data={data} today={today} goAll={goAll} goCheckIns={() => setTab("checkins")} onPlan={onPlanCheckIns} onOpenClient={onOpenClient} />
       ) : tab === "checkins" ? (
-        <CheckInsTab ci={data.checkIns} onOpenClient={onOpenClient} />
+        <CheckInsTab ci={data.checkIns} onPlan={onPlanCheckIns} onOpenClient={onOpenClient} />
       ) : (
         <AllTab data={data} counts={counts} filter={filter} setFilter={setFilter} onOpenClient={onOpenClient} />
       )}
@@ -188,7 +197,7 @@ export function Dashboard({
   );
 }
 
-function TodayTab({ data, today, goAll, goCheckIns, onOpenClient }) {
+function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient }) {
   const { stats } = data;
   const tiles = [
     { label: "New results", value: stats.newResults, sub: "last 7 days", color: "#FF9A4D", to: "all" },
@@ -296,6 +305,7 @@ function TodayTab({ data, today, goAll, goCheckIns, onOpenClient }) {
               {data.checkIns.attention > 0 && <span className="dash-badge">{data.checkIns.attention}</span>}
               <button type="button" className="dash-link" onClick={goCheckIns}>See all →</button>
             </div>
+            <button type="button" className="dash-btn dash-btn-primary" style={{ marginBottom: 10 }} onClick={onPlan}>+ Plan check-ins</button>
             {data.checkIns.attention === 0 ? (
               <p className="dash-empty">No check-ins to send or reply to.</p>
             ) : (
@@ -365,8 +375,12 @@ function CheckInGroup({ title, note, items, empty, onOpenClient, action }) {
   );
 }
 
-function CheckInsTab({ ci, onOpenClient }) {
+function CheckInsTab({ ci, onPlan, onOpenClient }) {
   return (
+    <>
+    <div style={{ marginBottom: 16 }}>
+      <button type="button" className="dash-btn dash-btn-primary" onClick={onPlan}>+ Plan check-ins</button>
+    </div>
     <div className="dash-cols">
       <div className="dash-main">
         <CheckInGroup title="Answered – reply" note="Clients have filled in their check-in. Open the client to read and reply." items={ci.needsReply} empty="No unanswered check-ins." action="Read and reply" onOpenClient={onOpenClient} />
@@ -377,6 +391,7 @@ function CheckInsTab({ ci, onOpenClient }) {
         <CheckInGroup title="Planned" items={ci.upcoming.slice(0, 8)} empty="No upcoming check-ins planned." action="Open" onOpenClient={onOpenClient} />
       </div>
     </div>
+    </>
   );
 }
 

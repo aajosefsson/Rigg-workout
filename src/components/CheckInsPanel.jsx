@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
-  getDoc,
   onSnapshot,
   query,
   serverTimestamp,
@@ -13,7 +11,8 @@ import {
   where,
 } from "firebase/firestore";
 import { db } from "../firebase";
-import { addDays, formatDate, todayStr } from "../lib/dates";
+import { formatDate, todayStr } from "../lib/dates";
+import { loadDefaultQuestions } from "./PlanCheckInsDialog";
 import {
   DEFAULT_QUESTIONS,
   MAX_QUESTIONS,
@@ -23,9 +22,7 @@ import {
   copyQuestions,
   isAnswered,
   isSent,
-  newDatesOnly,
   newQuestionId,
-  planDates,
 } from "../lib/checkins";
 
 const TONE = {
@@ -186,17 +183,13 @@ function CheckInCard({ c, client, coachName, today, busy, onRun }) {
 }
 
 // Coach view of one client's check-ins: plan dates, send, read answers, reply
-export function CheckInsPanel({ client, profile, authUser, coachName }) {
+export function CheckInsPanel({ client, profile, authUser, coachName, onPlan }) {
   const today = todayStr();
   const orgId = profile.orgId;
   const [list, setList] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [defaults, setDefaults] = useState(DEFAULT_QUESTIONS);
-  const [showPlan, setShowPlan] = useState(false);
-  const [first, setFirst] = useState(addDays(today, 7));
-  const [count, setCount] = useState(4);
-  const [every, setEvery] = useState(1);
   const [editDef, setEditDef] = useState(null);
 
   useEffect(() => {
@@ -209,10 +202,7 @@ export function CheckInsPanel({ client, profile, authUser, coachName }) {
   }, [orgId, client.id, profile.role, authUser.uid]);
 
   useEffect(() => {
-    getDoc(doc(db, "checkInSettings", orgId)).then((s) => {
-      const qs = s.exists() ? cleanQuestions(s.data().questions) : [];
-      if (qs.length) setDefaults(qs);
-    }).catch(() => {});
+    loadDefaultQuestions(orgId).then(setDefaults);
   }, [orgId]);
 
   const run = async (fn) => {
@@ -221,19 +211,6 @@ export function CheckInsPanel({ client, profile, authUser, coachName }) {
     try { await fn(); } catch { setErr("Could not save. Check your connection and try again."); }
     setBusy(false);
   };
-
-  const make = (date) => addDoc(collection(db, "checkIns"), {
-    orgId, clientId: client.id, coachId: client.coachId, date,
-    sent: false, sentAt: null, questions: copyQuestions(defaults), answers: {},
-    answeredAt: null, coachReply: "", repliedAt: null,
-    createdBy: authUser.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-  });
-
-  const create = () => run(async () => {
-    const dates = newDatesOnly(planDates(first, count, every), list || []);
-    for (const d of dates) await make(d);
-    setShowPlan(false);
-  });
 
   const saveDefault = () => run(async () => {
     const qs = cleanQuestions(editDef);
@@ -252,7 +229,7 @@ export function CheckInsPanel({ client, profile, authUser, coachName }) {
         <h4 style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: "1rem", letterSpacing: "0.08em", color: "#8a7a6a" }}>CHECK-INS</h4>
         <div style={{ display: "flex", gap: 8 }}>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditDef(editDef ? null : copyQuestions(defaults))}>Default questions</button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowPlan((v) => !v)}>+ Plan check-ins</button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onPlan}>+ Plan check-ins</button>
         </div>
       </div>
 
@@ -267,23 +244,6 @@ export function CheckInsPanel({ client, profile, authUser, coachName }) {
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditDef(null)}>Cancel</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditDef(copyQuestions(DEFAULT_QUESTIONS))}>Reset to original</button>
           </div>
-        </div>
-      )}
-
-      {showPlan && (
-        <div className="card mb-3">
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
-            <div><label className="small muted" htmlFor="ci-first">First check-in</label><input id="ci-first" type="date" value={first} onChange={(e) => setFirst(e.target.value)} /></div>
-            <div><label className="small muted" htmlFor="ci-count">How many</label><input id="ci-count" type="number" min={1} max={26} value={count} onChange={(e) => setCount(e.target.value)} style={{ width: 80 }} /></div>
-            <div><label className="small muted" htmlFor="ci-every">Every</label>
-              <select id="ci-every" value={every} onChange={(e) => setEvery(e.target.value)}>
-                {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? "week" : `${n} weeks`}</option>)}
-              </select></div>
-            <button type="button" className="btn btn-primary" disabled={busy || !first || !(Number(count) > 0)} onClick={create}>Add</button>
-          </div>
-          <p className="small muted mt-2">
-            {planDates(first, count, every).map((d) => formatDate(d).slice(0, -5)).join(" · ") || "Choose a date"}. Nothing is sent until you press Send on each one – or add just one and send it week by week.
-          </p>
         </div>
       )}
 
