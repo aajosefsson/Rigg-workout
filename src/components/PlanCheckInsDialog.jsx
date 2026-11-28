@@ -1,19 +1,10 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { addDoc, collection, doc, getDoc, getDocs, query, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { addDays, formatDate, todayStr } from "../lib/dates";
-import { DEFAULT_QUESTIONS, cleanQuestions, copyQuestions, newDatesOnly, planDates } from "../lib/checkins";
-
-export async function loadDefaultQuestions(orgId) {
-  try {
-    const s = await getDoc(doc(db, "checkInSettings", orgId));
-    const qs = s.exists() ? cleanQuestions(s.data().questions) : [];
-    return qs.length ? qs : DEFAULT_QUESTIONS;
-  } catch {
-    return DEFAULT_QUESTIONS;
-  }
-}
+import { copyQuestions, newDatesOnly, planDates } from "../lib/checkins";
+import { loadDefaultQuestions } from "../lib/checkinSettings";
 
 // Plan a series of check-ins for one or several clients at once. Nothing is sent – the coach sends each one later.
 export function PlanCheckInsDialog({ clients, preselected = [], profile, authUser, onClose }) {

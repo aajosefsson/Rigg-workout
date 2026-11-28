@@ -12,7 +12,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase";
 import { formatDate, todayStr } from "../lib/dates";
-import { loadDefaultQuestions } from "./PlanCheckInsDialog";
+import { loadDefaultQuestions } from "../lib/checkinSettings";
 import {
   DEFAULT_QUESTIONS,
   MAX_QUESTIONS,
