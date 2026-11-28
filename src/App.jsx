@@ -15,6 +15,7 @@ import { LoginView } from "./views/LoginView";
 import { RegisterView } from "./views/RegisterView";
 import { ClientsView } from "./views/ClientsView";
 import { ProgramsView } from "./views/ProgramsView";
+import { DashboardView } from "./views/DashboardView";
 import { MyPlanView } from "./views/MyPlanView";
 import { MemberView } from "./views/MemberView";
 import { AdminView } from "./views/admin/AdminView";
@@ -24,6 +25,7 @@ export default function App() {
     readInviteParam() ? "register" : "member",
   );
   const [inviteCode, setInviteCode] = useState(() => readInviteParam());
+  const [pendingClientId, setPendingClientId] = useState(null); // opened from the dashboard
   const {
     registeringRef,
     authReady,
@@ -52,13 +54,11 @@ export default function App() {
 
   const role = profile ? profile.role : null;
   const homeFor = (r) =>
-    r === "admin"
-      ? "classes"
-      : r === "coach"
-        ? "clients"
-        : r === "member"
-          ? "myplan"
-          : "member";
+    r === "admin" || r === "coach"
+      ? "dashboard"
+      : r === "member"
+        ? "myplan"
+        : "member";
   const logout = async () => {
     try {
       await signOut(auth);
@@ -137,7 +137,7 @@ export default function App() {
     );
 
   // Which screen is actually shown (derived, so the nav highlight always matches)
-  const PROTECTED = ["classes", "clients", "programs", "myplan"];
+  const PROTECTED = ["dashboard", "classes", "clients", "programs", "myplan"];
   const deactivated = !!profile && profile.active === false;
   let current = view;
   if (
@@ -162,12 +162,14 @@ export default function App() {
   if (!deactivated) {
     if (role === "admin")
       tabs.push(
+        { id: "dashboard", label: "Dashboard" },
         { id: "classes", label: "Classes" },
         { id: "clients", label: "Clients" },
         { id: "programs", label: "Programs" },
       );
     else if (role === "coach")
       tabs.push(
+        { id: "dashboard", label: "Dashboard" },
         { id: "clients", label: "Clients" },
         { id: "programs", label: "Programs" },
       );
@@ -187,7 +189,10 @@ export default function App() {
               <button
                 key={t.id}
                 className={`nav-tab ${current === t.id ? "active" : ""}`}
-                onClick={() => setView(t.id)}
+                onClick={() => {
+                  setPendingClientId(null);
+                  setView(t.id);
+                }}
               >
                 {t.label}
               </button>
@@ -344,9 +349,27 @@ export default function App() {
               authUser={authUser}
             />
           ))}
+        {current === "dashboard" &&
+          (role === "admin" || role === "coach" ? (
+            <DashboardView
+              profile={profile}
+              authUser={authUser}
+              onOpenClient={(id) => {
+                setPendingClientId(id);
+                setView("clients");
+              }}
+            />
+          ) : (
+            noAccess
+          ))}
         {current === "clients" &&
           (role === "admin" || role === "coach" ? (
-            <ClientsView profile={profile} authUser={authUser} org={org} />
+            <ClientsView
+              profile={profile}
+              authUser={authUser}
+              org={org}
+              initialClientId={pendingClientId}
+            />
           ) : (
             noAccess
           ))}

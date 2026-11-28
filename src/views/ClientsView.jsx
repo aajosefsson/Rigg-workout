@@ -24,7 +24,7 @@ import {
 import { SectionTitle } from "../components/SectionTitle";
 
 // ─── CLIENTS (people, invites and private plans) ───────────────────────────────
-export function ClientsView({ profile, authUser, org }) {
+export function ClientsView({ profile, authUser, org, initialClientId = null }) {
   const myRole = profile.role,
     orgId = profile.orgId,
     uid = authUser.uid;
@@ -42,7 +42,7 @@ export function ClientsView({ profile, authUser, org }) {
   const [msg, setMsg] = useState("");
   const [created, setCreated] = useState(null);
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [openClientId, setOpenClientId] = useState(null);
+  const [openClientId, setOpenClientId] = useState(initialClientId);
   const [busyId, setBusyId] = useState(null);
   const [pendingCoach, setPendingCoach] = useState({});
   const [confirmId, setConfirmId] = useState(null);
