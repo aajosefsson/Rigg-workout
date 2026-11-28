@@ -47,6 +47,85 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ── Planning v2: one small document per period, session, participant list and member ──
+    // Same idea as the old 'riggworkout' documents (Home is public to read, only a signed-in
+    // admin can write), but split up so a change only writes the thing that changed, and
+    // everyone can follow it live. Members have a fixed id; the name is just a label.
+    // The old 'riggworkout' rules above stay until the migration is done.
+    function planStr(d, k, max) { return d[k] is string && d[k].size() <= max; }
+
+    function validPlanPeriod(d) {
+      return d.keys().hasOnly(['name', 'focus', 'startDate', 'durationWeeks', 'updatedAt'])
+        && d.keys().hasAll(['name', 'startDate', 'durationWeeks', 'updatedAt'])
+        && planStr(d, 'name', 120)
+        && (!('focus' in d) || planStr(d, 'focus', 200))
+        && d.startDate is string && d.startDate.size() == 10
+        && d.durationWeeks is number && d.durationWeeks >= 1 && d.durationWeeks <= 52
+        && d.updatedAt == request.time;
+    }
+
+    function validPlanWorkout(d) {
+      return d.keys().hasOnly(['periodId', 'title', 'sessionNumber', 'date', 'blocks', 'updatedAt'])
+        && d.keys().hasAll(['periodId', 'title', 'sessionNumber', 'date', 'blocks', 'updatedAt'])
+        && d.periodId is string && d.periodId.size() > 0 && d.periodId.size() <= 40
+        && planStr(d, 'title', 120)
+        && d.sessionNumber is number
+        && d.date is string && d.date.size() == 10
+        && d.blocks is list && d.blocks.size() <= 8
+        && d.updatedAt == request.time;
+    }
+
+    function validPlanSessionMembers(d) {
+      return d.keys().hasOnly(['members', 'updatedAt'])
+        && d.keys().hasAll(['members', 'updatedAt'])
+        && d.members is list && d.members.size() <= 16
+        && d.updatedAt == request.time;
+    }
+
+    function validPlanMember(d) {
+      return d.keys().hasOnly(['name', 'active', 'updatedAt'])
+        && d.keys().hasAll(['name', 'active', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+        && d.active is bool
+        && d.updatedAt == request.time;
+    }
+
+    match /planPeriods/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validPlanPeriod(request.resource.data);
+      allow delete: if isAdmin();
+    }
+    match /planWorkouts/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validPlanWorkout(request.resource.data);
+      allow delete: if isAdmin();
+    }
+    match /planSessionMembers/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validPlanSessionMembers(request.resource.data);
+      allow delete: if isAdmin();
+    }
+    match /planMembers/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validPlanMember(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // ── Exercise library: one document per exercise name with its instruction video link ──
+    // Public to read (Home shows the videos), admin-only to write. Only https links.
+    function validExercise(d) {
+      return d.keys().hasOnly(['name', 'videoUrl', 'updatedAt'])
+        && d.keys().hasAll(['name', 'videoUrl', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.videoUrl is string && d.videoUrl.size() <= 400 && d.videoUrl.matches('https://.+')
+        && d.updatedAt == request.time;
+    }
+    match /exercises/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validExercise(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
     // ── Organizations: members can read their own organization ────────────────
     match /orgs/{orgId} {
       allow read: if signedIn() && myOrg() == orgId;
@@ -170,11 +249,14 @@ service cloud.firestore {
     // Only that coach (or an admin) may create/edit/delete the plan itself. The client
     // may only touch 'results' and 'doneBlocks' (used when step 5 is built).
     function workoutShape(d) {
-      return d.keys().hasOnly(['orgId', 'clientId', 'coachId', 'date', 'title', 'blocks', 'createdBy', 'createdAt', 'updatedAt', 'results', 'doneBlocks'])
+      return d.keys().hasOnly(['orgId', 'clientId', 'coachId', 'date', 'title', 'blocks', 'createdBy', 'createdAt', 'updatedAt', 'results', 'doneBlocks', 'assignmentId', 'programId', 'programName'])
         && d.keys().hasAll(['orgId', 'clientId', 'coachId', 'date', 'title', 'blocks', 'createdBy', 'createdAt', 'updatedAt'])
         && d.date is string && d.date.size() == 10
         && d.title is string && d.title.size() <= 120
-        && d.blocks is list && d.blocks.size() <= 6;
+        && d.blocks is list && d.blocks.size() <= 6
+        && (!('assignmentId' in d) || (d.assignmentId is string && d.assignmentId.size() <= 40))
+        && (!('programId' in d) || (d.programId is string && d.programId.size() <= 40))
+        && (!('programName' in d) || (d.programName is string && d.programName.size() <= 80));
     }
 
     function isStaffOf(w) {
@@ -223,6 +305,69 @@ service cloud.firestore {
       allow delete: if signedIn() && isStaffOf(resource.data);
     }
 
+    // ── Check-ins: a coach sends a form, the client answers it, the coach replies ──
+    // Staff of the organization (admin, or the client's coach) create, edit and delete.
+    // A client can only read check-ins that have been sent (sent == true) and can only change
+    // 'answers', 'answeredAt' and 'updatedAt' - never the questions, the date or the coach's reply.
+    function checkInShape(d) {
+      return d.keys().hasOnly(['orgId', 'clientId', 'coachId', 'date', 'sent', 'sentAt', 'questions', 'answers',
+                               'answeredAt', 'coachReply', 'repliedAt', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['orgId', 'clientId', 'coachId', 'date', 'sent', 'questions', 'answers', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.date is string && d.date.size() == 10
+        && d.sent is bool
+        && d.questions is list && d.questions.size() >= 1 && d.questions.size() <= 20
+        && d.answers is map
+        && (!('coachReply' in d) || (d.coachReply is string && d.coachReply.size() <= 2000));
+    }
+
+    match /checkIns/{cid} {
+      allow read: if signedIn() && (
+        (resource.data.clientId == request.auth.uid && isActive() && resource.data.sent == true)
+        || (isAdmin() && resource.data.orgId == myOrg())
+        || (isCoach() && resource.data.orgId == myOrg() && resource.data.coachId == request.auth.uid)
+      );
+
+      allow create: if signedIn() && isActive() && (isAdmin() || isCoach())
+        && checkInShape(request.resource.data)
+        && request.resource.data.orgId == myOrg()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && userDoc(request.resource.data.clientId).data.orgId == myOrg()
+        && userDoc(request.resource.data.clientId).data.role == 'member'
+        && request.resource.data.coachId == userDoc(request.resource.data.clientId).data.coachId
+        && (isAdmin() || request.resource.data.coachId == request.auth.uid);
+
+      allow update: if signedIn() && (
+        (isStaffOf(resource.data)
+          && checkInShape(request.resource.data)
+          && request.resource.data.orgId == resource.data.orgId
+          && request.resource.data.clientId == resource.data.clientId
+          && request.resource.data.coachId == resource.data.coachId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time)
+        || (resource.data.clientId == request.auth.uid
+          && isActive()
+          && resource.data.sent == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'answeredAt', 'updatedAt'])
+          && request.resource.data.answers is map
+          && request.resource.data.updatedAt == request.time)
+      );
+
+      allow delete: if signedIn() && isStaffOf(resource.data);
+    }
+
+    // The saved default questions for new check-ins: one small document per organization (id = orgId)
+    match /checkInSettings/{oid} {
+      allow read: if (isAdmin() || isCoach()) && oid == myOrg();
+      allow write: if (isAdmin() || isCoach()) && oid == myOrg()
+        && request.resource.data.keys().hasOnly(['orgId', 'questions', 'updatedAt'])
+        && request.resource.data.orgId == oid
+        && request.resource.data.questions is list && request.resource.data.questions.size() <= 20
+        && request.resource.data.updatedAt == request.time;
+    }
+
     // ── Templates: a shared library of sessions for the staff of an organization ──
     // Admins and coaches can read and add templates. A template can be deleted by whoever
     // created it, or by an admin. Templates are never edited, only added and removed.
@@ -243,6 +388,38 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time;
       allow update: if false;
+      allow delete: if (isAdmin() || isCoach()) && resource.data.orgId == myOrg()
+        && (isAdmin() || resource.data.createdBy == request.auth.uid);
+    }
+
+    // ── Programs: saved sets of sessions that staff assign to clients (assigning copies them) ──
+    // Staff of the organization can read and add programs. A program can be edited or deleted by
+    // whoever created it, or by an admin.
+    function programShape(d) {
+      return d.keys().hasOnly(['orgId', 'name', 'description', 'sessions', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['orgId', 'name', 'sessions', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && (!('description' in d) || (d.description is string && d.description.size() <= 500))
+        && d.createdByName is string && d.createdByName.size() <= 80
+        && d.sessions is list && d.sessions.size() >= 1 && d.sessions.size() <= 60;
+    }
+
+    match /programs/{pid} {
+      allow read: if (isAdmin() || isCoach()) && resource.data.orgId == myOrg();
+      allow create: if (isAdmin() || isCoach())
+        && programShape(request.resource.data)
+        && request.resource.data.orgId == myOrg()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if (isAdmin() || isCoach())
+        && resource.data.orgId == myOrg()
+        && (isAdmin() || resource.data.createdBy == request.auth.uid)
+        && programShape(request.resource.data)
+        && request.resource.data.orgId == resource.data.orgId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
       allow delete: if (isAdmin() || isCoach()) && resource.data.orgId == myOrg()
         && (isAdmin() || resource.data.createdBy == request.auth.uid);
     }

@@ -30,6 +30,7 @@ import { ResultFieldsEditor } from "../components/ResultFieldsEditor";
 import { ProgressPanel } from "../components/ProgressPanel";
 import { ResultSummary } from "../components/ResultSummary";
 import { ClientPrograms } from "../components/ClientPrograms";
+import { CheckInsPanel } from "../components/CheckInsPanel";
 import { makePrevLookup } from "../lib/resultView";
 import { TemplateBar } from "../components/TemplateBar";
 import { entriesFromWorkouts } from "../lib/progress";
@@ -870,6 +871,8 @@ export function ClientPlan({
       )}
 
       <ClientPrograms workouts={workouts} />
+
+      <CheckInsPanel client={client} profile={profile} authUser={authUser} coachName={coachName} />
 
       <div className="flex-between mt-4 mb-3">
         <h4

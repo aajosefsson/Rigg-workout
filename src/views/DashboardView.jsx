@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../firebase";
-import { todayStr } from "../lib/dates";
+import { formatDate, todayStr } from "../lib/dates";
+import { buildCheckIns } from "../lib/checkins";
+import { StatusChip } from "../components/CheckInsPanel";
 import {
   FILTERS,
   FLAG_LABEL,
@@ -43,6 +45,7 @@ export function DashboardView({ profile, authUser, onOpenClient }) {
     isAdmin = profile.role === "admin";
   const [people, setPeople] = useState(null);
   const [workouts, setWorkouts] = useState(null);
+  const [checkIns, setCheckIns] = useState(null);
   const [err, setErr] = useState(false);
   const [tab, setTab] = useState("today");
   const [filter, setFilter] = useState("attention");
@@ -66,9 +69,15 @@ export function DashboardView({ profile, authUser, onOpenClient }) {
       },
       () => setErr(true),
     );
+    const unsubC = onSnapshot(
+      query(collection(db, "checkIns"), where("orgId", "==", orgId), ...own),
+      (snap) => setCheckIns(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      () => setCheckIns([]), // the rest of the dashboard still works if check-ins cannot load
+    );
     return () => {
       unsubU();
       unsubW();
+      unsubC();
     };
   }, [orgId, uid, isAdmin]);
 
@@ -78,6 +87,8 @@ export function DashboardView({ profile, authUser, onOpenClient }) {
     .filter((p) => coachFilter === "all" || p.coachId === coachFilter);
   const today = todayStr();
   const data = buildDashboard({ clients, workouts: workouts || [], today });
+  const byId = Object.fromEntries(clients.map((c) => [c.id, c]));
+  data.checkIns = buildCheckIns(checkIns || [], (id) => (byId[id] ? byId[id].name || byId[id].email || "" : ""), today);
 
   return (
     <Dashboard
@@ -155,6 +166,9 @@ export function Dashboard({
         <button type="button" role="tab" aria-selected={tab === "all"} className={"dash-tab" + (tab === "all" ? " active" : "")} onClick={() => setTab("all")}>
           All clients <span className="dash-count">{data.rows.length}</span>
         </button>
+        <button type="button" role="tab" aria-selected={tab === "checkins"} className={"dash-tab" + (tab === "checkins" ? " active" : "")} onClick={() => setTab("checkins")}>
+          Check-ins {data.checkIns.attention > 0 && <span className="dash-count">{data.checkIns.attention}</span>}
+        </button>
       </div>
 
       {loading ? (
@@ -164,7 +178,9 @@ export function Dashboard({
           <p className="muted">No clients yet. Invite a client under Clients and they will show up here.</p>
         </div>
       ) : tab === "today" ? (
-        <TodayTab data={data} today={today} goAll={goAll} onOpenClient={onOpenClient} />
+        <TodayTab data={data} today={today} goAll={goAll} goCheckIns={() => setTab("checkins")} onOpenClient={onOpenClient} />
+      ) : tab === "checkins" ? (
+        <CheckInsTab ci={data.checkIns} onOpenClient={onOpenClient} />
       ) : (
         <AllTab data={data} counts={counts} filter={filter} setFilter={setFilter} onOpenClient={onOpenClient} />
       )}
@@ -172,20 +188,21 @@ export function Dashboard({
   );
 }
 
-function TodayTab({ data, today, goAll, onOpenClient }) {
+function TodayTab({ data, today, goAll, goCheckIns, onOpenClient }) {
   const { stats } = data;
   const tiles = [
     { label: "New results", value: stats.newResults, sub: "last 7 days", color: "#FF9A4D", to: "all" },
     { label: "Sessions", value: stats.upcoming, sub: "next 7 days", color: "#f0ebe3", to: "all" },
     { label: "Plans ending", value: stats.plansEnding, sub: "within 7 days", color: "#ffd08a", to: "ending" },
     { label: "Comments", value: stats.comments, sub: "last 7 days", color: "#f0ebe3", to: "comments" },
+    { label: "Check-ins", value: data.checkIns.week, sub: "this week", color: data.checkIns.needsReply.length ? "#FF9A4D" : "#f0ebe3", to: "checkins" },
   ];
   const attn = data.attention.slice(0, 5);
   return (
     <>
       <div className="dash-tiles">
         {tiles.map((t) => (
-          <button key={t.label} type="button" className="dash-tile" onClick={() => goAll(t.to)}>
+          <button key={t.label} type="button" className="dash-tile" onClick={() => (t.to === "checkins" ? goCheckIns() : goAll(t.to))}>
             <div className="dash-tile-label">{t.label}</div>
             <div>
               <span className="dash-tile-value" style={{ color: t.color }}>{t.value}</span>
@@ -273,6 +290,25 @@ function TodayTab({ data, today, goAll, onOpenClient }) {
             )}
           </section>
 
+          <section className="dash-card" aria-label="Check-ins">
+            <div className="dash-card-head">
+              <h2>Check-ins</h2>
+              {data.checkIns.attention > 0 && <span className="dash-badge">{data.checkIns.attention}</span>}
+              <button type="button" className="dash-link" onClick={goCheckIns}>See all →</button>
+            </div>
+            {data.checkIns.attention === 0 ? (
+              <p className="dash-empty">No check-ins to send or reply to.</p>
+            ) : (
+              [...data.checkIns.needsReply, ...data.checkIns.toSend].slice(0, 4).map((c) => (
+                <div className="dash-up-row" key={c.id}>
+                  <div style={{ flex: 1 }}>{c.name} <span className="muted">· {formatDate(c.date).slice(0, -5)}</span></div>
+                  <StatusChip status={c.status} />
+                  <button type="button" className="dash-btn" onClick={() => onOpenClient(c.clientId)}>Open</button>
+                </div>
+              ))
+            )}
+          </section>
+
           <section className="dash-card" aria-label="Next 7 days">
             <h2 style={{ marginBottom: 12 }}>Next 7 days</h2>
             {data.upcoming.length === 0 ? (
@@ -303,6 +339,44 @@ function TodayTab({ data, today, goAll, onOpenClient }) {
         </div>
       </div>
     </>
+  );
+}
+
+function CheckInGroup({ title, note, items, empty, onOpenClient, action }) {
+  return (
+    <section className="dash-card" aria-label={title}>
+      <div className="dash-card-head">
+        <h2>{title}</h2>
+        {items.length > 0 && <span className="dash-badge">{items.length}</span>}
+      </div>
+      {note && <p className="dash-note">{note}</p>}
+      {items.length === 0 ? (
+        <p className="dash-empty">{empty}</p>
+      ) : (
+        items.map((c) => (
+          <div className="dash-up-row" key={c.id}>
+            <div style={{ flex: 1 }}>{c.name} <span className="muted">· {formatDate(c.date)}</span></div>
+            <StatusChip status={c.status} />
+            <button type="button" className="dash-btn dash-btn-primary" onClick={() => onOpenClient(c.clientId)}>{action}</button>
+          </div>
+        ))
+      )}
+    </section>
+  );
+}
+
+function CheckInsTab({ ci, onOpenClient }) {
+  return (
+    <div className="dash-cols">
+      <div className="dash-main">
+        <CheckInGroup title="Answered – reply" note="Clients have filled in their check-in. Open the client to read and reply." items={ci.needsReply} empty="No unanswered check-ins." action="Read and reply" onOpenClient={onOpenClient} />
+        <CheckInGroup title="Ready to send" note="Due within 2 days or already past, not sent yet." items={ci.toSend} empty="Nothing to send right now." action="Send" onOpenClient={onOpenClient} />
+      </div>
+      <div className="dash-side">
+        <CheckInGroup title="Waiting for client" items={ci.waiting} empty="No sent check-ins are waiting." action="Open" onOpenClient={onOpenClient} />
+        <CheckInGroup title="Planned" items={ci.upcoming.slice(0, 8)} empty="No upcoming check-ins planned." action="Open" onOpenClient={onOpenClient} />
+      </div>
+    </div>
   );
 }
 

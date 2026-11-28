@@ -23,6 +23,7 @@ import { fieldKeys, describeFields, exercisesOf } from "../lib/resultFields";
 import { ResultInputs } from "../components/ResultInputs";
 import { SectionTitle } from "../components/SectionTitle";
 import { ProgressPanel } from "../components/ProgressPanel";
+import { ClientCheckIn } from "../components/ClientCheckIn";
 import { ExerciseVideos } from "../components/ExerciseVideos";
 import { useExerciseLibrary } from "../hooks/useExerciseLibrary";
 import { entriesFromWorkouts } from "../lib/progress";
@@ -254,6 +255,8 @@ export function MyPlanView({ profile, authUser, org }) {
           Only visible to you and your coach
         </div>
       </div>
+
+      <ClientCheckIn uid={uid} />
 
       {/* Week navigation + day strip */}
       <div style={{ marginBottom: "16px" }}>
