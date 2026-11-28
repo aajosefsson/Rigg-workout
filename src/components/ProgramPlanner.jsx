@@ -21,7 +21,7 @@ import { PlannerCalendar } from "./PlannerCalendar";
 // Plan a program as a calendar (weeks × weekdays). Click a session to edit it in the side panel,
 // drag it to move it (hold Alt to copy). program = { id?, name, description, sessions };
 // onSave(program) is async.
-export function ProgramPlanner({ program, onSave, onClose }) {
+export function ProgramPlanner({ program, orgId, onSave, onClose }) {
   const [initial] = useState(() => ({
     name: program.name || "",
     description: program.description || "",
@@ -215,7 +215,7 @@ export function ProgramPlanner({ program, onSave, onClose }) {
 
             <aside className="pc-side card" aria-label="Selected session">
               {handout && selected && (
-                <HandoutDialog session={selected} dateLabel={sessionLabel(selected)} onClose={() => setHandout(false)} />
+                <HandoutDialog session={selected} orgId={orgId} dateLabel={sessionLabel(selected)} onClose={() => setHandout(false)} />
               )}
               {!selected ? (
                 <p className="muted small" style={{ padding: 20 }}>Select a session in the calendar to edit it here, or click + on an empty day to add one.</p>

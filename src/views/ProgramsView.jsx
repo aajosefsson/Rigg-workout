@@ -154,7 +154,7 @@ export function ProgramsView({ profile, authUser }) {
       ))}
 
       {editing && (
-        <ProgramPlanner key={editing.id || "new"} program={editing} onSave={saveProgram} onClose={() => setEditing(null)} />
+        <ProgramPlanner key={editing.id || "new"} orgId={orgId} program={editing} onSave={saveProgram} onClose={() => setEditing(null)} />
       )}
       {assigning && (
         <AssignProgram program={assigning} clients={clients} profile={profile} authUser={authUser} onClose={() => setAssigning(null)} />

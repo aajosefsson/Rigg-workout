@@ -522,6 +522,7 @@ export function ClientPlan({
       {handout && editing && (
         <HandoutDialog
           session={editing}
+          orgId={orgId}
           dateLabel={editing.date ? formatDate(editing.date) : ""}
           onClose={() => setHandout(false)}
         />

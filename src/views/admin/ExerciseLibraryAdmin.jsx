@@ -2,10 +2,13 @@ import { useState } from "react";
 import { doc, setDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../../firebase";
 import { embedUrl, exerciseId, parseLibraryList } from "../../lib/exercises";
+import { useExerciseImages } from "../../hooks/useExerciseImages";
+import { ExerciseImagePicker } from "../../components/ExerciseImagePicker";
 
 // ─── EXERCISE LIBRARY (admin): name + video link per exercise ──────────────────
-export function ExerciseLibraryAdmin({ library }) {
+export function ExerciseLibraryAdmin({ library, orgId }) {
   const { list, error } = library;
+  const { imageFor } = useExerciseImages(orgId);
   const [name, setName] = useState("");
   const [link, setLink] = useState("");
   const [bulk, setBulk] = useState("");
@@ -128,7 +131,13 @@ export function ExerciseLibraryAdmin({ library }) {
       </div>
       {shown.map((e) => (
         <div key={e.id} className="card mb-2" style={{ padding: "10px 14px", display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-          <strong style={{ flex: "1 1 160px" }}>{e.name}</strong>
+          {orgId ? (
+            <div style={{ flex: "1 1 260px" }}>
+              <ExerciseImagePicker orgId={orgId} name={e.name} data={imageFor(e.name)} />
+            </div>
+          ) : (
+            <strong style={{ flex: "1 1 160px" }}>{e.name}</strong>
+          )}
           <a href={e.videoUrl} target="_blank" rel="noreferrer" className="small" style={{ color: "#FF9A4D" }}>
             Open video
           </a>

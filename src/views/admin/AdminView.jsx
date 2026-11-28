@@ -233,7 +233,7 @@ export function AdminView({
           allWorkouts={allWorkouts}
         />
       )}
-      {tab === "library" && <ExerciseLibraryAdmin library={library} />}
+      {tab === "library" && <ExerciseLibraryAdmin library={library} orgId={profile?.orgId} />}
       {tab === "history" && (
         <HistoryAdmin periods={periods} getSessionMembers={getSessionMembers} />
       )}

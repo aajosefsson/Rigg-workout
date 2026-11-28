@@ -3,7 +3,10 @@ import { createPortal } from "react-dom";
 import "../handout.css";
 import { BLOCK_COLORS } from "../lib/constants";
 import { IMAGE_SLOT, buildHandout, columnsFor } from "../lib/handout";
+import { exerciseNames } from "../lib/exerciseImages";
+import { useExerciseImages } from "../hooks/useExerciseImages";
 import { BlocksEditor } from "./BlocksEditor";
+import { ExerciseImagePicker } from "./ExerciseImagePicker";
 
 const ImageIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -38,7 +41,13 @@ function SetBoxes({ block }) {
   );
 }
 
-function Block({ block, showImages }) {
+function Slot({ src, name, show, empty }) {
+  if (!show) return null;
+  if (src) return <img className="ho-pic" src={src} alt={name} />;
+  return empty ? <div className="ho-img"><ImageIcon />{IMAGE_SLOT}</div> : null;
+}
+
+function Block({ block, opts, imageFor }) {
   const hasBoxes = block.setBoxes.length > 0;
   return (
     <section className="ho-block">
@@ -50,13 +59,24 @@ function Block({ block, showImages }) {
         <>
           {block.notes.length > 0 && <p className="ho-notes" style={{ whiteSpace: "pre-wrap" }}>{block.notes.join("\n")}</p>}
           <div className="ho-grid" style={{ gridTemplateColumns: `repeat(${columnsFor(block.exercises.length, hasBoxes)}, minmax(0,1fr))` }}>
-            {block.exercises.map((name, i) => (
-              <div className="ho-card" key={i}>
-                {showImages && <div className="ho-img"><ImageIcon />{IMAGE_SLOT}</div>}
-                <div className="ho-ex"><b>{i + 1}.</b> {name}</div>
-                <SetBoxes block={block} />
-              </div>
-            ))}
+            {block.exercises.map((name, i) => {
+              const slot = <Slot src={imageFor(name)} name={name} show={opts.images} empty={opts.emptyBoxes} />;
+              return block.exercises.length === 1 ? (
+                <div className="ho-card ho-card-wide" key={i}>
+                  <div className="ho-wide-pic">{slot}</div>
+                  <div className="ho-wide-body">
+                    <div className="ho-ex"><b>{i + 1}.</b> {name}</div>
+                    <SetBoxes block={block} />
+                  </div>
+                </div>
+              ) : (
+                <div className="ho-card" key={i}>
+                  {slot}
+                  <div className="ho-ex"><b>{i + 1}.</b> {name}</div>
+                  <SetBoxes block={block} />
+                </div>
+              );
+            })}
           </div>
         </>
       ) : (
@@ -78,7 +98,7 @@ function Block({ block, showImages }) {
   );
 }
 
-function Paper({ data, theme, opts, zoom, dateLabel }) {
+function Paper({ data, theme, opts, zoom, dateLabel, imageFor }) {
   return (
     <div className="ho-paper" data-theme={theme} style={{ "--ho-zoom": zoom }}>
       <div className="ho-bar">
@@ -95,7 +115,7 @@ function Paper({ data, theme, opts, zoom, dateLabel }) {
             <div style={{ width: 200 }}>Datum<i /></div>
           </div>
         )}
-        {data.blocks.map((b) => <Block key={b.name} block={b} showImages={opts.images} />)}
+        {data.blocks.map((b) => <Block key={b.name} block={b} opts={opts} imageFor={imageFor} />)}
         {opts.notes && (
           <div className="ho-notebox">
             <h4>ANTECKNINGAR</h4>
@@ -108,11 +128,12 @@ function Paper({ data, theme, opts, zoom, dateLabel }) {
 }
 
 // A printable sheet for one session. Works on a copy, so editing here never changes the session itself.
-export function HandoutDialog({ session, dateLabel, onClose }) {
+export function HandoutDialog({ session, dateLabel, orgId, onClose }) {
   const [title, setTitle] = useState(session.title || "");
   const [blocks, setBlocks] = useState(() => JSON.parse(JSON.stringify(session.blocks || [])));
   const [theme, setTheme] = useState("light");
-  const [opts, setOpts] = useState({ images: true, fill: true, notes: true });
+  const [opts, setOpts] = useState({ images: true, emptyBoxes: true, fill: true, notes: true });
+  const { imageFor, error: imgError } = useExerciseImages(orgId);
   const [zoom, setZoom] = useState(1);
   const previewRef = useRef(null);
 
@@ -134,6 +155,7 @@ export function HandoutDialog({ session, dateLabel, onClose }) {
   }, []);
 
   const data = buildHandout({ title, blocks });
+  const names = exerciseNames(blocks);
   const flip = (k) => setOpts((o) => ({ ...o, [k]: !o[k] }));
 
   return createPortal(
@@ -158,17 +180,30 @@ export function HandoutDialog({ session, dateLabel, onClose }) {
 
         <label className="small muted" htmlFor="ho-title">Title</label>
         <input id="ho-title" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} className="mb-2" />
-        {[["images", "Image boxes per exercise"], ["fill", "Name and date lines"], ["notes", "Notes box"]].map(([k, label]) => (
+        {[["images", "Show exercise images"], ["emptyBoxes", "Keep an empty box when there is no image"], ["fill", "Name and date lines"], ["notes", "Notes box"]].map(([k, label]) => (
           <label className="ho-opt" key={k}>
             <input type="checkbox" checked={opts[k]} onChange={() => flip(k)} /> {label}
           </label>
         ))}
 
+        {orgId && (
+          <>
+            <div className="small muted mt-3">Exercise images</div>
+            <p className="small muted mb-2">Saved in your exercise library, so they follow the exercise into every hand-out.</p>
+            {imgError && <p className="small" style={{ color: "#ff7070" }}>Could not load images. Check the Firestore rules.</p>}
+            {names.length === 0 ? (
+              <p className="small muted">Add exercises to a block (“Log each exercise separately”) to give them images.</p>
+            ) : (
+              names.map((n) => <ExerciseImagePicker key={n} orgId={orgId} name={n} data={imageFor(n)} />)
+            )}
+          </>
+        )}
+
         <div className="small muted mt-3 mb-2">Blocks and exercises on this sheet (the session itself is not changed)</div>
         <BlocksEditor blocks={blocks} onChange={setBlocks} />
       </div>
       <div className="ho-preview" ref={previewRef}>
-        <Paper data={data} theme={theme} opts={opts} zoom={zoom} dateLabel={dateLabel} />
+        <Paper data={data} theme={theme} opts={opts} zoom={zoom} dateLabel={dateLabel} imageFor={imageFor} />
       </div>
     </div>,
     document.body,

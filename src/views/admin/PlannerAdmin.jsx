@@ -366,7 +366,7 @@ export function PlannerAdmin({
           )}
         </div>
         {handout && editWod && (
-          <HandoutDialog session={editWod} dateLabel={selDate ? formatDate(selDate) : ""} onClose={() => setHandout(false)} />
+          <HandoutDialog session={editWod} orgId={profile?.orgId} dateLabel={selDate ? formatDate(selDate) : ""} onClose={() => setHandout(false)} />
         )}
         {selDate && editWod && (
                 <aside className="pc-side pc-side-page card" ref={panelRef} aria-label="Session editor">

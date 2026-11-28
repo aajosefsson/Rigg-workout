@@ -126,6 +126,26 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ── Exercise images: one small picture per exercise name, kept per organization ──
+    // Shrunk in the browser and stored as a jpeg data URL, so a hand-out always carries its pictures.
+    // The document id is '<orgId>_<exercise id>'. Admins and coaches of the organization read and write.
+    function validExerciseImage(d) {
+      return d.keys().hasOnly(['orgId', 'name', 'data', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['orgId', 'name', 'data', 'updatedAt', 'updatedBy'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.data is string && d.data.size() <= 200000 && d.data[0:23] == 'data:image/jpeg;base64,'
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+    match /exerciseImages/{id} {
+      allow read: if (isAdmin() || isCoach()) && resource.data.orgId == myOrg();
+      allow create, update: if (isAdmin() || isCoach())
+        && validExerciseImage(request.resource.data)
+        && request.resource.data.orgId == myOrg()
+        && id[0:request.resource.data.orgId.size() + 1] == request.resource.data.orgId + '_';
+      allow delete: if (isAdmin() || isCoach()) && resource.data.orgId == myOrg();
+    }
+
     // ── Organizations: members can read their own organization ────────────────
     match /orgs/{orgId} {
       allow read: if signedIn() && myOrg() == orgId;
