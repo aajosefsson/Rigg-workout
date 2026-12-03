@@ -1,0 +1,19 @@
+/* ── Client profile: a side menu with the client's sections ── */
+.cp-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:12px; margin-bottom:18px; }
+.cp-name { font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:2.2rem; line-height:1.1; color:#FF6B1A; }
+.cp-layout { display:grid; grid-template-columns:230px minmax(0,1fr); gap:24px; align-items:start; }
+.cp-menu { position:sticky; top:84px; display:flex; flex-direction:column; gap:4px; background:#24160e; border:1px solid #3f2c1f; border-radius:16px; padding:8px; }
+.cp-item { display:flex; align-items:center; gap:10px; min-height:48px; padding:0 14px; border:0; border-radius:10px; background:transparent; color:#b3a493; font-family:'Barlow',sans-serif; font-size:1rem; font-weight:600; text-align:left; cursor:pointer; }
+.cp-item:hover { background:#2f1f14; color:#f0ebe3; }
+.cp-item[aria-current="page"] { background:rgba(255,107,26,0.16); color:#FF9A4D; font-weight:700; }
+.cp-content { min-width:0; }
+.cp-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+.cp-fact { background:#2a1a10; border:1px solid #3f2c1f; border-radius:12px; padding:12px 14px; }
+.cp-fact-label { font-size:0.78rem; letter-spacing:0.06em; text-transform:uppercase; color:#b3a493; font-weight:600; }
+.cp-fact-value { font-family:'Barlow Condensed',sans-serif; font-size:1.9rem; font-weight:700; line-height:1.1; margin-top:2px; }
+.cp-fact-sub { font-size:0.85rem; color:#b3a493; }
+@media (max-width: 900px) {
+  .cp-layout { grid-template-columns:minmax(0,1fr); }
+  .cp-menu { position:static; flex-direction:row; overflow-x:auto; padding:6px; }
+  .cp-item { flex:0 0 auto; white-space:nowrap; }
+}

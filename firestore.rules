@@ -126,6 +126,38 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ── Client details: birth date, height and weight, one small document per client (id = client id) ──
+    // Read and written by the client's coach and by admins of the organization. Fields may be null.
+    function validClientFacts(d) {
+      return d.keys().hasOnly(['orgId', 'clientId', 'coachId', 'birthDate', 'heightCm', 'weightKg', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['orgId', 'clientId', 'coachId', 'updatedAt', 'updatedBy'])
+        && (d.get('birthDate', null) == null || (d.birthDate is string && d.birthDate.size() == 10))
+        && (d.get('heightCm', null) == null || (d.heightCm is number && d.heightCm >= 50 && d.heightCm <= 250))
+        && (d.get('weightKg', null) == null || (d.weightKg is number && d.weightKg >= 20 && d.weightKg <= 400))
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+    match /clientProfiles/{cid} {
+      allow read: if signedIn() && isActive() && (
+        (isAdmin() && resource.data.orgId == myOrg())
+        || (isCoach() && resource.data.orgId == myOrg() && resource.data.coachId == request.auth.uid)
+      );
+      allow create: if signedIn() && (isAdmin() || isCoach())
+        && validClientFacts(request.resource.data)
+        && request.resource.data.clientId == cid
+        && request.resource.data.orgId == myOrg()
+        && userDoc(cid).data.orgId == myOrg()
+        && userDoc(cid).data.role == 'member'
+        && request.resource.data.coachId == userDoc(cid).data.coachId
+        && (isAdmin() || request.resource.data.coachId == request.auth.uid);
+      allow update: if isStaffOf(resource.data)
+        && validClientFacts(request.resource.data)
+        && request.resource.data.clientId == resource.data.clientId
+        && request.resource.data.orgId == resource.data.orgId
+        && request.resource.data.coachId == resource.data.coachId;
+      allow delete: if false;
+    }
+
     // ── Exercise images: one small picture per exercise name, kept per organization ──
     // Shrunk in the browser and stored as a jpeg data URL, so a hand-out always carries its pictures.
     // The document id is '<orgId>_<exercise id>'. Admins and coaches of the organization read and write.

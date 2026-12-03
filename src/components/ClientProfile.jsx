@@ -1,0 +1,57 @@
+import { useState } from "react";
+import "../clientprofile.css";
+import { ClientPlan } from "../views/ClientPlan";
+import { PlanCheckInsDialog } from "./PlanCheckInsDialog";
+
+// The menu entries. `ready: false` ones are not shown until they are built.
+const SECTIONS = [
+  { key: "overview", label: "Overview", ready: true },
+  { key: "plan", label: "Plan", ready: true },
+  { key: "results", label: "Results", ready: true },
+  { key: "checkins", label: "Check-ins", ready: true },
+];
+
+// A client's page: header, a side menu and the chosen section
+export function ClientProfile({ client, profile, authUser, coachName, allClients = [], onBack }) {
+  const [section, setSection] = useState("overview");
+  const [planCi, setPlanCi] = useState(false);
+  const copyOptions = allClients.some((c) => c.id === client.id) ? allClients : [client, ...allClients];
+
+  return (
+    <div className="page" style={{ position: "relative", zIndex: 1, maxWidth: "1500px" }}>
+      <button className="btn btn-ghost btn-sm mb-3" onClick={onBack}>← All clients</button>
+      <div className="cp-head">
+        <div>
+          <h1 className="cp-name">{client.name}</h1>
+          <p className="muted small">{client.email} · Coach: {coachName}</p>
+        </div>
+        <button className="btn btn-primary btn-sm" onClick={() => setPlanCi(true)}>+ Plan check-ins</button>
+      </div>
+      {planCi && (
+        <PlanCheckInsDialog clients={copyOptions} preselected={[client.id]} profile={profile} authUser={authUser} onClose={() => setPlanCi(false)} />
+      )}
+
+      <div className="cp-layout">
+        <nav className="cp-menu" aria-label="Client sections">
+          {SECTIONS.filter((s) => s.ready).map((s) => (
+            <button key={s.key} type="button" className="cp-item" aria-current={section === s.key ? "page" : undefined} onClick={() => setSection(s.key)}>
+              {s.label}
+            </button>
+          ))}
+        </nav>
+        <div className="cp-content">
+          <ClientPlan
+            client={client}
+            profile={profile}
+            authUser={authUser}
+            coachName={coachName}
+            allClients={allClients}
+            section={section}
+            onSection={setSection}
+            onPlanCheckIns={() => setPlanCi(true)}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

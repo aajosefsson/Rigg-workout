@@ -12,7 +12,7 @@ import {
   serverTimestamp,
   Timestamp,
 } from "firebase/firestore";
-import { ClientPlan } from "./ClientPlan";
+import { ClientProfile } from "../components/ClientProfile";
 import { db } from "../firebase";
 import {
   roleLabel,
@@ -333,7 +333,7 @@ export function ClientsView({ profile, authUser, org, initialClientId = null }) 
   const openClient = clients.find((c) => c.id === openClientId);
   if (openClient) {
     return (
-      <ClientPlan
+      <ClientProfile
         client={openClient}
         profile={profile}
         authUser={authUser}

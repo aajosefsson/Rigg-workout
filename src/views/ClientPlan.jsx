@@ -31,8 +31,9 @@ import { ProgressPanel } from "../components/ProgressPanel";
 import { ResultSummary } from "../components/ResultSummary";
 import { ClientPrograms } from "../components/ClientPrograms";
 import { CheckInsPanel } from "../components/CheckInsPanel";
-import { PlanCheckInsDialog } from "../components/PlanCheckInsDialog";
 import { HandoutDialog } from "../components/HandoutDialog";
+import { ClientOverview } from "../components/ClientOverview";
+import { hasResults } from "../lib/dashboard";
 import { makePrevLookup } from "../lib/resultView";
 import { TemplateBar } from "../components/TemplateBar";
 import { entriesFromWorkouts } from "../lib/progress";
@@ -48,7 +49,9 @@ export function ClientPlan({
   authUser,
   coachName,
   allClients = [],
-  onBack,
+  section = "plan",
+  onSection = () => {},
+  onPlanCheckIns = () => {},
 }) {
   const today = todayStr();
   const orgId = profile.orgId;
@@ -60,14 +63,12 @@ export function ClientPlan({
   const [formErr, setFormErr] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
   const [savedNote, setSavedNote] = useState("");
-  const [showProgress, setShowProgress] = useState(false);
   const [copyClient, setCopyClient] = useState("");
   const [copyDate, setCopyDate] = useState("");
   const [copyBusy, setCopyBusy] = useState(false);
   const [copyMsg, setCopyMsg] = useState("");
   const [clip, setClip] = useState(null);
   const [editSnap, setEditSnap] = useState("");
-  const [planCi, setPlanCi] = useState(false);
   const [handout, setHandout] = useState(false);
   const panelRef = useRef(null);
   const [toast, setToast] = useState(null);
@@ -128,6 +129,10 @@ export function ClientPlan({
     .filter((w) => w.date >= today)
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 10);
+  const loggedRows = workouts
+    .filter((w) => hasResults(w))
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 8);
   const recent = workouts
     .filter((w) => w.date < today)
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -474,12 +479,15 @@ export function ClientPlan({
       })
       .join(" · ");
 
-  const sessionRow = (w) => (
+  const sessionRow = (w, jump = false) => (
     <div
       key={w.id}
       className="card mb-2"
       style={{ padding: "10px 16px", cursor: "pointer" }}
-      onClick={() => openDay(w.date, w.id)}
+      onClick={() => {
+        openDay(w.date, w.id);
+        if (jump) onSection("plan");
+      }}
     >
       <div className="flex-between">
         <div>
@@ -507,18 +515,7 @@ export function ClientPlan({
   );
 
   return (
-    <div
-      className="page"
-      style={{ position: "relative", zIndex: 1, maxWidth: "1500px" }}
-    >
-      <div className="flex-between mb-3">
-        <button className="btn btn-ghost btn-sm" onClick={onBack}>
-          ← All clients
-        </button>
-        <button className="btn btn-primary btn-sm" onClick={() => setPlanCi(true)}>
-          + Plan check-ins
-        </button>
-      </div>
+    <div style={{ position: "relative", zIndex: 1 }}>
       {handout && editing && (
         <HandoutDialog
           session={editing}
@@ -527,21 +524,6 @@ export function ClientPlan({
           onClose={() => setHandout(false)}
         />
       )}
-      {planCi && (
-        <PlanCheckInsDialog
-          clients={copyOptions}
-          preselected={[client.id]}
-          profile={profile}
-          authUser={authUser}
-          onClose={() => setPlanCi(false)}
-        />
-      )}
-      <div className="mb-4">
-        <h1 style={{ fontSize: "2rem", color: "#FF6B1A" }}>{client.name}</h1>
-        <p className="muted small">
-          {client.email} · Coach: {coachName}
-        </p>
-      </div>
 
       {loadErr && (
         <div
@@ -557,6 +539,12 @@ export function ClientPlan({
         </p>
       )}
 
+      {section === "overview" && (
+        <ClientOverview client={client} workouts={workouts} today={today} orgId={orgId} onSection={onSection} />
+      )}
+
+      {section === "plan" && (
+        <>
       <div className="flex-between mb-3">
         <h3 style={{ fontSize: "1.15rem" }}>{weekLabel}</h3>
         <div className="flex gap-2">
@@ -900,33 +888,31 @@ export function ClientPlan({
       )}
 
       <ClientPrograms workouts={workouts} />
-
-      <CheckInsPanel client={client} profile={profile} authUser={authUser} coachName={coachName} onPlan={() => setPlanCi(true)} />
-
-      <div className="flex-between mt-4 mb-3">
-        <h4
-          style={{
-            fontFamily: "'Barlow Condensed',sans-serif",
-            fontSize: "1rem",
-            letterSpacing: "0.08em",
-            color: "#8a7a6a",
-          }}
-        >
-          PROGRESS
-        </h4>
-        <button
-          className="btn btn-ghost btn-sm"
-          onClick={() => setShowProgress((v) => !v)}
-        >
-          {showProgress ? "Hide" : "Show"}
-        </button>
-      </div>
-      {showProgress && (
-        <div className="card mb-4">
-          <ProgressPanel entries={entriesFromWorkouts(workouts)} />
-        </div>
+        </>
       )}
 
+      {section === "results" && (
+        <>
+          <div className="card mb-4">
+            <ProgressPanel entries={entriesFromWorkouts(workouts)} />
+          </div>
+          <div className="section-header mb-3">
+            <h4 style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: "1rem", letterSpacing: "0.08em", color: "#8a7a6a" }}>
+              LATEST LOGGED SESSIONS
+            </h4>
+            <div className="section-line" />
+          </div>
+          {loggedRows.length === 0 ? (
+            <p className="muted small mb-4">No results logged yet.</p>
+          ) : (
+            loggedRows.map((w) => sessionRow(w, true))
+          )}
+        </>
+      )}
+
+      {section === "checkins" && (
+        <CheckInsPanel client={client} profile={profile} authUser={authUser} coachName={coachName} onPlan={onPlanCheckIns} />
+      )}
     </div>
   );
 }
