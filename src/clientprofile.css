@@ -43,3 +43,10 @@
 .cs-sport-hint { font-size:0.85rem; color:#b3a493; margin:4px 0 8px; }
 .cs-import { border:1px dashed #FF6B1A; border-radius:12px; padding:12px 14px; margin-bottom:16px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
 @media (max-width:900px) { .cs-bar { top:0; } }
+
+/* ── Goals, measurements, notes ── */
+.cs-table { width:100%; border-collapse:collapse; font-size:0.95rem; }
+.cs-table th { text-align:left; font-size:0.78rem; letter-spacing:0.05em; text-transform:uppercase; color:#b3a493; padding:6px 10px; border-bottom:1px solid #3f2c1f; white-space:nowrap; }
+.cs-table td { padding:8px 10px; border-bottom:1px solid #2f1f14; white-space:nowrap; }
+.cs-delta { font-size:0.8rem; color:#b3a493; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }

@@ -2,12 +2,36 @@ import { useState } from "react";
 import { doc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 import { ConsultationForm } from "./ConsultationForm";
-import { PROSPECT_STATUS } from "../lib/consultation";
+import { PROSPECT_STATUS, cleanProspect } from "../lib/consultation";
 
 // A person who is not a client yet: contact details, the consultation, and a shortcut to invite them
 export function ProspectProfile({ prospect, authUser, onBack, onInvite, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({});
+  const [errors, setErrors] = useState({});
+
+  const startEdit = () => {
+    setForm({ name: prospect.name || "", email: prospect.email || "", phone: prospect.phone || "", note: prospect.note || "" });
+    setErrors({});
+    setEditing(true);
+  };
+  const saveEdit = async () => {
+    const r = cleanProspect(form);
+    setErrors(r.errors);
+    if (!r.ok) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await updateDoc(doc(db, "prospects", prospect.id), { ...r.value, updatedAt: serverTimestamp(), updatedBy: authUser.uid });
+      setEditing(false);
+      onChanged?.();
+    } catch {
+      setErr("Could not save the details.");
+    }
+    setBusy(false);
+  };
 
   const setStatus = async (status) => {
     setBusy(true);
@@ -35,6 +59,7 @@ export function ProspectProfile({ prospect, authUser, onBack, onInvite, onChange
           {prospect.note && <p className="small" style={{ marginTop: 4 }}>{prospect.note}</p>}
         </div>
         <div className="flex" style={{ gap: 8, flexWrap: "wrap" }}>
+          <button className="btn btn-ghost btn-sm" onClick={startEdit}>Edit details</button>
           <button className="btn btn-primary btn-sm" onClick={() => onInvite(prospect)} disabled={!prospect.email}
             title={prospect.email ? "" : "Add an email address first"}>Invite as client</button>
           {prospect.status === "archived" ? (
@@ -44,6 +69,23 @@ export function ProspectProfile({ prospect, authUser, onBack, onInvite, onChange
           )}
         </div>
       </div>
+      {editing && (
+        <div className="card mb-4">
+          <div className="grid-2">
+            {[["name", "Name"], ["email", "Email (needed to invite)"], ["phone", "Phone"], ["note", "Note"]].map(([k, label]) => (
+              <div key={k}>
+                <label htmlFor={"pe-" + k}>{label}</label>
+                <input id={"pe-" + k} value={form[k] || ""} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+                {errors[k] && <p className="small" style={{ color: "#ff7070" }}>{errors[k]}</p>}
+              </div>
+            ))}
+          </div>
+          <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
+            <button className="btn btn-primary btn-sm" onClick={saveEdit} disabled={busy}>Save</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
       {err && <p className="small mb-3" style={{ color: "#ff7070" }}>{err}</p>}
       <ConsultationForm subjectId={prospect.id} subjectType="prospect" orgId={prospect.orgId} coachId={prospect.coachId} authUser={authUser} />
     </div>

@@ -546,6 +546,84 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── Goals, measurements and private notes on a client (staff only) ─────────
+    // Each document belongs to one client (clientId) and that client's coach (coachId). Admins and the coach read and
+    // write; the client never can. Queries must include orgId, clientId and coachId.
+    function optNum(d, k, lo, hi) {
+      return d.get(k, null) == null || (d[k] is number && d[k] >= lo && d[k] <= hi);
+    }
+    function ownsClientDoc(d) {
+      return (isAdmin() || isCoach())
+        && d.orgId == myOrg()
+        && (isAdmin() || d.coachId == request.auth.uid)
+        && userDoc(d.clientId).data.orgId == myOrg()
+        && userDoc(d.clientId).data.role == 'member'
+        && userDoc(d.clientId).data.coachId == d.coachId;
+    }
+    function sameOwner(n, o) {
+      return n.orgId == o.orgId && n.clientId == o.clientId && n.coachId == o.coachId && n.createdAt == o.createdAt;
+    }
+    function validGoal(d) {
+      return d.keys().hasOnly(['orgId', 'clientId', 'coachId', 'title', 'targetDate', 'status', 'note', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['orgId', 'clientId', 'coachId', 'title', 'targetDate', 'status', 'note', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 120
+        && d.targetDate is string && d.targetDate.size() <= 10
+        && d.status in ['active', 'achieved', 'dropped']
+        && d.note is string && d.note.size() <= 1000
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+    match /clientGoals/{gid} {
+      allow read: if isStaffOf(resource.data);
+      allow create: if validGoal(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && ownsClientDoc(request.resource.data);
+      allow update: if isStaffOf(resource.data)
+        && validGoal(request.resource.data)
+        && sameOwner(request.resource.data, resource.data);
+      allow delete: if isStaffOf(resource.data);
+    }
+
+    function validMeasurement(d) {
+      return d.keys().hasOnly(['orgId', 'clientId', 'coachId', 'date', 'weightKg', 'bodyFatPct', 'waistCm', 'hipCm', 'chestCm', 'armCm', 'thighCm', 'note', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['orgId', 'clientId', 'coachId', 'date', 'note', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.date is string && d.date.size() == 10
+        && optNum(d, 'weightKg', 20, 400) && optNum(d, 'bodyFatPct', 2, 60)
+        && optNum(d, 'waistCm', 40, 250) && optNum(d, 'hipCm', 40, 250) && optNum(d, 'chestCm', 40, 250)
+        && optNum(d, 'armCm', 10, 80) && optNum(d, 'thighCm', 20, 120)
+        && d.note is string && d.note.size() <= 300
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+    match /measurements/{mid} {
+      allow read: if isStaffOf(resource.data);
+      allow create: if validMeasurement(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && ownsClientDoc(request.resource.data);
+      allow update: if isStaffOf(resource.data)
+        && validMeasurement(request.resource.data)
+        && sameOwner(request.resource.data, resource.data);
+      allow delete: if isStaffOf(resource.data);
+    }
+
+    function validNote(d) {
+      return d.keys().hasOnly(['orgId', 'clientId', 'coachId', 'text', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['orgId', 'clientId', 'coachId', 'text', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 4000
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+    match /clientNotes/{nid} {
+      allow read: if isStaffOf(resource.data);
+      allow create: if validNote(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && ownsClientDoc(request.resource.data);
+      allow update: if isStaffOf(resource.data)
+        && validNote(request.resource.data)
+        && sameOwner(request.resource.data, resource.data);
+      allow delete: if isStaffOf(resource.data);
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
