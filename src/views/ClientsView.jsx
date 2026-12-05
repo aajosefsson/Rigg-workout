@@ -410,6 +410,7 @@ export function ClientsView({ profile, authUser, org, initialClientId = null }) 
     return (
       <ProspectProfile
         prospect={openProspect}
+        profile={profile}
         authUser={authUser}
         onBack={() => setOpenProspectId(null)}
         onInvite={inviteProspect}

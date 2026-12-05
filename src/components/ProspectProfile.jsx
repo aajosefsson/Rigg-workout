@@ -5,7 +5,7 @@ import { ConsultationForm } from "./ConsultationForm";
 import { PROSPECT_STATUS, cleanProspect } from "../lib/consultation";
 
 // A person who is not a client yet: contact details, the consultation, and a shortcut to invite them
-export function ProspectProfile({ prospect, authUser, onBack, onInvite, onChanged }) {
+export function ProspectProfile({ prospect, profile, authUser, onBack, onInvite, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [editing, setEditing] = useState(false);
@@ -87,7 +87,7 @@ export function ProspectProfile({ prospect, authUser, onBack, onInvite, onChange
         </div>
       )}
       {err && <p className="small mb-3" style={{ color: "#ff7070" }}>{err}</p>}
-      <ConsultationForm subjectId={prospect.id} subjectType="prospect" orgId={prospect.orgId} coachId={prospect.coachId} authUser={authUser} />
+      <ConsultationForm subjectId={prospect.id} subjectType="prospect" orgId={prospect.orgId} coachId={prospect.coachId} authUser={authUser} profile={profile} />
     </div>
   );
 }

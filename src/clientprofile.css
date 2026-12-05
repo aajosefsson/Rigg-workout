@@ -50,3 +50,17 @@
 .cs-table td { padding:8px 10px; border-bottom:1px solid #2f1f14; white-space:nowrap; }
 .cs-delta { font-size:0.8rem; color:#b3a493; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+/* ── Template editor ── */
+.cs-tpl { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:16px; }
+.cs-tpl select { min-height:44px; }
+.cs-ed-sec { background:#24160e; border:1px solid #3f2c1f; border-radius:16px; padding:16px; margin-bottom:14px; }
+.cs-ed-row { display:flex; gap:8px; align-items:flex-start; margin-top:10px; }
+.cs-ed-row .grow { flex:1 1 auto; min-width:0; }
+.cs-ed-row input[type=text], .cs-ed-row input:not([type]), .cs-ed-row select { width:100%; box-sizing:border-box; min-height:44px; }
+.cs-ed-q { border:1px solid #3f2c1f; background:#2a1a10; border-radius:12px; padding:10px; margin-top:10px; }
+.cs-ed-ctrl { display:flex; gap:6px; flex:0 0 auto; }
+.cs-ic { min-width:44px; min-height:44px; border-radius:10px; border:1px solid #3f2c1f; background:#24160e; color:#f0ebe3; cursor:pointer; font-weight:700; }
+.cs-ic:disabled { opacity:0.35; cursor:default; }
+.cs-err { border:1px solid #ff7070; background:rgba(255,112,112,0.1); border-radius:12px; padding:10px 12px; margin-bottom:14px; color:#ffb0b0; }
+.cs-err ul { margin:4px 0 0 18px; }

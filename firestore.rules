@@ -512,10 +512,13 @@ service cloud.firestore {
     }
 
     function validConsultation(d) {
-      return d.keys().hasOnly(['orgId', 'coachId', 'subjectType', 'subjectId', 'answers', 'athlete', 'sports', 'completed', 'updatedAt', 'updatedBy'])
+      return d.keys().hasOnly(['orgId', 'coachId', 'subjectType', 'subjectId', 'answers', 'athlete', 'sports', 'completed', 'template', 'templateId', 'templateName', 'updatedAt', 'updatedBy'])
         && d.keys().hasAll(['orgId', 'coachId', 'subjectType', 'subjectId', 'answers', 'athlete', 'sports', 'completed', 'updatedAt', 'updatedBy'])
         && d.subjectType in ['client', 'prospect']
-        && d.answers is map && d.answers.size() <= 120
+        && d.answers is map && d.answers.size() <= 300
+        && (d.get('template', null) == null || (d.template is map && d.template.sections is list && d.template.sections.size() <= 30))
+        && (d.get('templateId', null) == null || (d.templateId is string && d.templateId.size() <= 40))
+        && (d.get('templateName', null) == null || (d.templateName is string && d.templateName.size() <= 60))
         && d.athlete is bool && d.completed is bool
         && d.sports is list && d.sports.size() <= 10
         && d.updatedAt == request.time
@@ -622,6 +625,64 @@ service cloud.firestore {
         && validNote(request.resource.data)
         && sameOwner(request.resource.data, resource.data);
       allow delete: if isStaffOf(resource.data);
+    }
+
+    // ── Consultation templates: shared inside the organization ────────────────
+    // Any admin or coach of the organization reads and uses them; only the creator or an admin changes or deletes one.
+    function validTemplate(d) {
+      return d.keys().hasOnly(['orgId', 'name', 'sections', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['orgId', 'name', 'sections', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+        && d.createdByName is string && d.createdByName.size() <= 80
+        && d.sections is list && d.sections.size() >= 1 && d.sections.size() <= 30
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+    match /consultationTemplates/{tid} {
+      allow read: if (isAdmin() || isCoach()) && resource.data.orgId == myOrg();
+      allow create: if (isAdmin() || isCoach())
+        && validTemplate(request.resource.data)
+        && request.resource.data.orgId == myOrg()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if (isAdmin() || isCoach())
+        && resource.data.orgId == myOrg()
+        && (isAdmin() || resource.data.createdBy == request.auth.uid)
+        && validTemplate(request.resource.data)
+        && request.resource.data.orgId == resource.data.orgId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if (isAdmin() || isCoach())
+        && resource.data.orgId == myOrg()
+        && (isAdmin() || resource.data.createdBy == request.auth.uid);
+    }
+
+    // The template new consultations start with: one small document per organization (id = orgId).
+    // An empty id means the built-in standard. Admins may set anything; a coach only a template they made.
+    function ownsTemplate(id) {
+      return get(/databases/$(database)/documents/consultationTemplates/$(id)).data.createdBy == request.auth.uid
+        && get(/databases/$(database)/documents/consultationTemplates/$(id)).data.orgId == myOrg();
+    }
+    function validConsultationSettings(d, oid) {
+      return d.keys().hasOnly(['orgId', 'defaultTemplateId', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['orgId', 'defaultTemplateId', 'updatedAt', 'updatedBy'])
+        && d.orgId == oid
+        && d.defaultTemplateId is string && d.defaultTemplateId.size() <= 40
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+    match /consultationSettings/{oid} {
+      allow read: if (isAdmin() || isCoach()) && oid == myOrg();
+      allow create: if (isAdmin() || isCoach()) && oid == myOrg()
+        && validConsultationSettings(request.resource.data, oid)
+        && (isAdmin() || (request.resource.data.defaultTemplateId != '' && ownsTemplate(request.resource.data.defaultTemplateId)));
+      allow update: if (isAdmin() || isCoach()) && oid == myOrg()
+        && validConsultationSettings(request.resource.data, oid)
+        && (isAdmin()
+            || (request.resource.data.defaultTemplateId != ''
+                ? ownsTemplate(request.resource.data.defaultTemplateId)
+                : (resource.data.defaultTemplateId == '' || ownsTemplate(resource.data.defaultTemplateId))));
+      allow delete: if false;
     }
 
     match /{document=**} {

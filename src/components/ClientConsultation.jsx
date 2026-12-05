@@ -48,6 +48,7 @@ export function ClientConsultation({ client, profile, authUser }) {
         athlete: !!d.athlete,
         sports: d.sports || [],
         completed: !!d.completed,
+        ...(d.template ? { template: d.template, templateId: d.templateId || "default", templateName: d.templateName || "" } : {}),
         updatedAt: serverTimestamp(),
         updatedBy: authUser.uid,
       });
@@ -79,6 +80,7 @@ export function ClientConsultation({ client, profile, authUser }) {
         orgId={profile.orgId}
         coachId={client.coachId}
         authUser={authUser}
+        profile={profile}
       />
     </div>
   );
