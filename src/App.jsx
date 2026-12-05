@@ -183,7 +183,7 @@ export default function App() {
       <div className="app-root">
         <GrainBg />
         <nav className="nav">
-          <div className="nav-logo">⚡ RIGG WORKOUT</div>
+          <div className="nav-logo">BETTER PERFORMANCE</div>
           <div className="nav-tabs">
             {tabs.map((t) => (
               <button

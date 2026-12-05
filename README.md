@@ -1,6 +1,6 @@
-# Rigg Workout
+# Better Performance
 
-Rigg Workout is a web app for planning and logging training sessions. It covers group classes and private plans for individual clients. Built with React + Vite on Firebase (Firestore + Authentication) and deployed to Vercel from `main`.
+Better Performance is a web app for planning and logging training sessions. It covers group classes and private plans for individual clients. Built with React + Vite on Firebase (Firestore + Authentication) and deployed to Vercel from `main`.
 
 ## Running locally
 

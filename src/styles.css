@@ -134,7 +134,7 @@
   }
   @media(max-width:560px){
     .nav { padding:10px 14px; }
-    .nav-logo { font-size:1.1rem; }
+    .nav-logo { font-size:0.95rem; letter-spacing:0.06em; }
     .nav-tabs { order:3; width:100%; justify-content:center; gap:4px; }
     .nav-tab { padding:7px 14px; font-size:0.8rem; }
     .nav-user { display:none; }

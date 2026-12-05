@@ -103,8 +103,7 @@ function Paper({ data, theme, opts, zoom, dateLabel, imageFor }) {
     <div className="ho-paper" data-theme={theme} style={{ "--ho-zoom": zoom }}>
       <div className="ho-bar">
         <div className="ho-brand">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 2 L4 14 H11 L10 22 L20 9 H13 L13 2 Z" fill="#FF6B1A" /></svg>
-          RIGG WORKOUT
+          BETTER PERFORMANCE
         </div>
         <div className="ho-title">{data.title || "Pass"}{dateLabel && <small>{dateLabel}</small>}</div>
       </div>

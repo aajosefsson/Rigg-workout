@@ -50,7 +50,7 @@ export async function downloadBackup(orgId) {
   );
   const a = document.createElement("a");
   a.href = url;
-  a.download = `rigg-backup-${todayStr()}.json`;
+  a.download = `better-performance-backup-${todayStr()}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();
