@@ -29,6 +29,8 @@ import {
 import { ResultFieldsEditor } from "../components/ResultFieldsEditor";
 import { ProgressPanel } from "../components/ProgressPanel";
 import { ResultSummary } from "../components/ResultSummary";
+import { CoachLogResults } from "../components/CoachLogResults";
+import { SessionLogger } from "../components/SessionLogger";
 import { ClientPrograms } from "../components/ClientPrograms";
 import { CheckInsPanel } from "../components/CheckInsPanel";
 import { HandoutDialog } from "../components/HandoutDialog";
@@ -70,6 +72,7 @@ export function ClientPlan({
   const [clip, setClip] = useState(null);
   const [editSnap, setEditSnap] = useState("");
   const [handout, setHandout] = useState(false);
+  const [logging, setLogging] = useState(null); // id of the session the coach is logging for the client
   const panelRef = useRef(null);
   const [toast, setToast] = useState(null);
   const copyOptions = allClients.some((c) => c.id === client.id)
@@ -142,6 +145,19 @@ export function ClientPlan({
   const isDirty = !!editing && JSON.stringify(editing) !== editSnap;
   const discardOk = () =>
     !isDirty || window.confirm("Discard your unsaved changes to this session?");
+  // The coach logged a block's results for the client: show them in the editor without counting as an unsaved change
+  const savedResults = (blockName, vals) => {
+    setEditing((e) => (e ? { ...e, results: { ...(e.results || {}), [blockName]: vals } } : e));
+    setEditSnap((snap) => {
+      try {
+        const o = JSON.parse(snap);
+        o.results = { ...(o.results || {}), [blockName]: vals };
+        return JSON.stringify(o);
+      } catch {
+        return snap;
+      }
+    });
+  };
   const closeEditor = () => {
     if (discardOk()) setEditing(null);
   };
@@ -479,6 +495,8 @@ export function ClientPlan({
       })
       .join(" · ");
 
+  const loggingW = logging ? workouts.find((w) => w.id === logging) : null;
+
   const sessionRow = (w, jump = false) => (
     <div
       key={w.id}
@@ -505,10 +523,23 @@ export function ClientPlan({
             </div>
           )}
         </div>
-        <span className="muted small">
-          {(w.blocks || []).length} block
-          {(w.blocks || []).length !== 1 ? "s" : ""}
-          {w.results ? " · results logged" : ""}
+        <span className="muted small" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <span>
+            {(w.blocks || []).length} block
+            {(w.blocks || []).length !== 1 ? "s" : ""}
+            {w.results ? " · results logged" : ""}
+          </span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            onClick={(e) => {
+              e.stopPropagation();
+              setLogging(w.id);
+              onSection("plan");
+            }}
+          >
+            Log session
+          </button>
         </span>
       </div>
     </div>
@@ -543,7 +574,17 @@ export function ClientPlan({
         <ClientOverview client={client} workouts={workouts} today={today} orgId={orgId} onSection={onSection} />
       )}
 
-      {section === "plan" && (
+      {section === "plan" && loggingW && (
+        <SessionLogger
+          key={loggingW.id}
+          workout={loggingW}
+          clientName={client.name}
+          dateLabel={formatDate(loggingW.date)}
+          onClose={() => setLogging(null)}
+        />
+      )}
+
+      {section === "plan" && !loggingW && (
         <>
       <div className="flex-between mb-3">
         <h3 style={{ fontSize: "1.15rem" }}>{weekLabel}</h3>
@@ -622,6 +663,16 @@ export function ClientPlan({
                         <button className="btn btn-ghost btn-sm" onClick={() => setHandout(true)}>
                           Hand-out
                         </button>
+                        {editing.id && (
+                          <button
+                            className="btn btn-ghost btn-sm"
+                            disabled={isDirty}
+                            title={isDirty ? "Save your changes to the session first" : ""}
+                            onClick={() => setLogging(editing.id)}
+                          >
+                            Log session
+                          </button>
+                        )}
                         {editing.id && (
                           <button className="btn btn-danger btn-sm" onClick={del}>
                             {confirmDel ? "Confirm delete" : "Delete"}
@@ -834,6 +885,17 @@ export function ClientPlan({
                                 lookup={prevLookup}
                               />
                             </div>
+                          )}
+                          {editing.id && (
+                            <CoachLogResults
+                              key={`${editing.id}_${block.name}`}
+                              workoutId={editing.id}
+                              block={block}
+                              results={editing.results?.[block.name]}
+                              done={!!workouts.find((w) => w.id === editing.id)?.doneBlocks?.[block.name]}
+                              locked={isDirty}
+                              onSaved={savedResults}
+                            />
                           )}
                         </div>
                       ))}
