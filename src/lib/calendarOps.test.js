@@ -8,6 +8,7 @@ import {
   neighbour,
   removeSession,
   repeatWeek,
+  stepCell,
   visibleWeeks,
   weekStats,
 } from "./calendarOps";
@@ -62,5 +63,22 @@ describe("calendarOps", () => {
     expect(neighbour(s, "b", 1).id).toBe("c");
     expect(neighbour(s, "a", -1)).toBeNull();
     expect(removeSession(s, "a")).toHaveLength(2);
+  });
+});
+
+describe("stepCell", () => {
+  it("moves between days and weeks", () => {
+    expect(stepCell(1, 2, "ArrowRight", 4)).toEqual({ week: 1, weekday: 3 });
+    expect(stepCell(1, 6, "ArrowRight", 4)).toEqual({ week: 2, weekday: 0 });
+    expect(stepCell(2, 0, "ArrowLeft", 4)).toEqual({ week: 1, weekday: 6 });
+    expect(stepCell(1, 3, "ArrowDown", 4)).toEqual({ week: 2, weekday: 3 });
+    expect(stepCell(2, 3, "ArrowUp", 4)).toEqual({ week: 1, weekday: 3 });
+  });
+  it("stops at the edges and ignores other keys", () => {
+    expect(stepCell(1, 0, "ArrowLeft", 4)).toBe(null);
+    expect(stepCell(1, 0, "ArrowUp", 4)).toBe(null);
+    expect(stepCell(4, 6, "ArrowRight", 4)).toBe(null);
+    expect(stepCell(4, 6, "ArrowDown", 4)).toBe(null);
+    expect(stepCell(1, 0, "Enter", 4)).toBe(null);
   });
 });

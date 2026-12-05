@@ -18,6 +18,7 @@ import { cleanBlock } from "../../lib/resultFields";
 import { ResultFieldsEditor } from "../../components/ResultFieldsEditor";
 import { TemplateBar } from "../../components/TemplateBar";
 import { PlannerCalendar } from "../../components/PlannerCalendar";
+import { useSessionTemplates } from "../../hooks/useSessionTemplates";
 import { HandoutDialog } from "../../components/HandoutDialog";
 import { dateAt, planCopies, toCalSessions } from "../../lib/clientCalendar";
 
@@ -58,6 +59,7 @@ export function PlannerAdmin({
   const [copyDate, setCopyDate] = useState("");
   const [copyMsg, setCopyMsg] = useState("");
   const [draftMems, setDraftMems] = useState([]); // participants of a session that isn't saved yet
+  const templates = useSessionTemplates(profile?.orgId);
   const [clip, setClip] = useState(null);
   const [toast, setToast] = useState(null);
   const [editSnap, setEditSnap] = useState("");
@@ -85,9 +87,9 @@ export function PlannerAdmin({
   // wodId given -> edit that session; otherwise add a new one (max 2 per day)
   const openDay = (date, wodId) => {
     const list = wodsForDate(date);
-    if (!wodId && list.length >= 2) return;
-    if (editWod && wodId && wodId === editWod.id) return;
-    if (!discardOk()) return;
+    if (!wodId && list.length >= 2) return false;
+    if (editWod && wodId && wodId === editWod.id) return true;
+    if (!discardOk()) return false;
     setSelDate(date);
     setModalTab("wod");
     setConfirmDelete(false);
@@ -104,6 +106,7 @@ export function PlannerAdmin({
     setEditSnap(JSON.stringify({ editWod: next, draftMems: [] }));
     setCopyDate("");
     setCopyMsg("");
+    return true;
   };
   const saveWod = () => {
     const exists = period.workouts.some((w) => w.id === editWod.id);
@@ -252,13 +255,32 @@ export function PlannerAdmin({
       notify("Session moved", undoable(() => updateWorkout(period.id, { ...w, date: from })));
     }
   };
-  const onCalPaste = (week, weekday) => {
+  const pasteSource = (src, week, weekday, message) => {
     const date = dateAt(windowStart, week, weekday);
-    if (!clip) return;
     if (dayFull(date)) return notify("That day already has 2 sessions.");
     const nid = newWodId();
-    addWorkout(period.id, cloneWod(clip, date, nid, nextSessionNumber(period.workouts)));
-    notify("Session pasted", undoable(() => deleteWorkout(period.id, nid)));
+    addWorkout(period.id, cloneWod(src, date, nid, nextSessionNumber(period.workouts)));
+    notify(message, undoable(() => deleteWorkout(period.id, nid)));
+  };
+  const onCalPaste = (week, weekday) => {
+    if (clip) pasteSource(clip, week, weekday, "Session pasted");
+  };
+  const onCalAddFromTemplate = (week, weekday, t) =>
+    pasteSource({ title: t.title || "", blocks: t.blocks || [] }, week, weekday, `Added “${t.name}” from a template`);
+  // Keyboard: Ctrl+C on a session
+  const onCalCopy = (id) => {
+    const w = findWod(id);
+    if (!w) return;
+    setClip({ ...w });
+    notify("Copied. Select an empty day and press Ctrl+V, or click Paste.");
+  };
+  // Keyboard: Delete opens the session and asks for the usual confirmation
+  const onCalDelete = (id) => {
+    const w = findWod(id);
+    if (w && openDay(w.date, w.id)) {
+      setConfirmDelete(true);
+      notify("Click “Confirm delete” in the panel to remove this session.");
+    }
   };
   // Copies a week onto the following week(s), only into free slots (nothing is overwritten)
   const copyWeekTo = (week, lastWeek) => {
@@ -349,6 +371,10 @@ export function PlannerAdmin({
             onDrop={onCalDrop}
             onAdd={onCalAdd}
             onPaste={onCalPaste}
+            onCopy={onCalCopy}
+            onDelete={onCalDelete}
+            templates={templates}
+            onAddFromTemplate={onCalAddFromTemplate}
             onCopyToNext={(w) => copyWeekTo(w, w + 1)}
             onRepeat={(w) => copyWeekTo(w, weeksShown)}
           />

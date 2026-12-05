@@ -29,6 +29,7 @@ import {
 import { ResultFieldsEditor } from "../components/ResultFieldsEditor";
 import { ProgressPanel } from "../components/ProgressPanel";
 import { ResultSummary } from "../components/ResultSummary";
+import { useSessionTemplates } from "../hooks/useSessionTemplates";
 import { CoachLogResults } from "../components/CoachLogResults";
 import { SessionLogger } from "../components/SessionLogger";
 import { ClientPrograms } from "../components/ClientPrograms";
@@ -72,6 +73,7 @@ export function ClientPlan({
   const [clip, setClip] = useState(null);
   const [editSnap, setEditSnap] = useState("");
   const [handout, setHandout] = useState(false);
+  const templates = useSessionTemplates(orgId);
   const [logging, setLogging] = useState(null); // id of the session the coach is logging for the client
   const panelRef = useRef(null);
   const [toast, setToast] = useState(null);
@@ -164,9 +166,9 @@ export function ClientPlan({
 
   const openDay = (date, wid) => {
     const list = byDate[date] || [];
-    if (!wid && list.length >= 2) return;
-    if (editing && wid && wid === editing.id) return;
-    if (!discardOk()) return;
+    if (!wid && list.length >= 2) return false;
+    if (editing && wid && wid === editing.id) return true;
+    if (!discardOk()) return false;
     const ex = wid ? list.find((w) => w.id === wid) : null;
     setFormErr("");
     setConfirmDel(false);
@@ -197,6 +199,7 @@ export function ClientPlan({
           };
     setEditing(next);
     setEditSnap(JSON.stringify(next));
+    return true;
   };
 
   const editingOpen = !!editing;
@@ -279,15 +282,34 @@ export function ClientPlan({
       notify("Could not save the change. Check your connection and permissions.");
     }
   };
-  const onCalPaste = async (week, weekday) => {
+  const pasteSource = async (src, week, weekday, message) => {
     const date = dateAt(weekStart, week, weekday);
-    if (!clip) return;
     if (dayFull(date)) return notify("That day already has 2 sessions.");
     try {
-      const newId = await createCopy(clip, date);
-      notify("Session pasted", runUndo(() => deleteDoc(doc(db, "clientWorkouts", newId))));
+      const newId = await createCopy(src, date);
+      notify(message, runUndo(() => deleteDoc(doc(db, "clientWorkouts", newId))));
     } catch {
-      notify("Could not paste the session.");
+      notify("Could not add the session.");
+    }
+  };
+  const onCalPaste = (week, weekday) => {
+    if (clip) pasteSource(clip, week, weekday, "Session pasted");
+  };
+  const onCalAddFromTemplate = (week, weekday, t) =>
+    pasteSource({ title: t.title || "", blocks: t.blocks || [] }, week, weekday, `Added “${t.name}” from a template`);
+  // Keyboard: Ctrl+C on a session
+  const onCalCopy = (id) => {
+    const w = workouts.find((x) => x.id === id);
+    if (!w) return;
+    setClip({ title: w.title, blocks: w.blocks });
+    notify("Copied. Select an empty day and press Ctrl+V, or click Paste.");
+  };
+  // Keyboard: Delete opens the session and asks for the usual confirmation (sessions may hold the client's results)
+  const onCalDelete = (id) => {
+    const w = workouts.find((x) => x.id === id);
+    if (w && openDay(w.date, w.id)) {
+      setConfirmDel(true);
+      notify("Click “Confirm delete” in the panel to remove this session.");
     }
   };
   // Copies a week onto the following week(s), only into free slots (nothing is overwritten)
@@ -634,6 +656,10 @@ export function ClientPlan({
           onDrop={onCalDrop}
           onAdd={onCalAdd}
           onPaste={onCalPaste}
+          onCopy={onCalCopy}
+          onDelete={onCalDelete}
+          templates={templates}
+          onAddFromTemplate={onCalAddFromTemplate}
           onCopyToNext={(w) => copyWeekTo(w, w + 1)}
           onRepeat={(w) => copyWeekTo(w, CAL_WEEKS)}
         />

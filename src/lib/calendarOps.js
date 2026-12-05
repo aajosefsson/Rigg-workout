@@ -81,3 +81,12 @@ export function neighbour(sessions, id, dir) {
   const i = order.findIndex((s) => s.id === id);
   return i < 0 ? null : order[i + dir] || null;
 }
+
+// Arrow-key movement between days: the next day/week for a key, or null at the edges (rows run Mon–Sun, then the next week)
+export function stepCell(week, weekday, key, weeks) {
+  const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[key];
+  if (!d) return null;
+  const n = (week - 1) * 7 + weekday + d;
+  if (n < 0 || n >= weeks * 7) return null;
+  return { week: Math.floor(n / 7) + 1, weekday: n % 7 };
+}

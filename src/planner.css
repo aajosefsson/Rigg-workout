@@ -43,3 +43,31 @@
     .pc-side-page { top:auto; max-height:none; }
     .modal-wide { height:96vh; max-height:96vh; }
   }
+
+  /* keyboard focus, template picker, mobile day list */
+  .pc-cell:focus { outline:none; }
+  .pc-cell:focus-visible { outline:2px solid #FFB87A; outline-offset:2px; }
+  .pc-mday { display:none; }
+  .pc-keys { margin-top:10px; }
+  .pc-tpl { background:#24160e; border:1px solid #3f2c1f; border-radius:8px; color:#b3a493; font-family:inherit; font-size:0.72rem; padding:4px 2px; max-width:92px; min-height:26px; cursor:pointer; }
+  .pc-tpl:hover { color:#FFB87A; border-color:#6b4a33; }
+  .pc-empty { flex-wrap:wrap; }
+  @media (max-width: 720px) {
+    .pc-keys { display:none; }
+    .pc-head { display:none; }
+    .pc-grid { grid-template-columns:1fr; min-width:0; gap:6px; }
+    .pc-week { margin-bottom:22px; padding-bottom:4px; border-bottom:1px solid #2e1e14; }
+    .pc-weekcol { flex-direction:row; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin-bottom:4px; }
+    .pc-weektitle { font-size:1.3rem; }
+    .pc-cell { min-height:0; flex-direction:row; flex-wrap:wrap; align-items:stretch; gap:8px; padding:8px 10px; }
+    .pc-mday { display:block; flex:0 0 100%; font-size:0.78rem; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#b3a493; }
+    .pc-today .pc-mday { color:#FF6B1A; }
+    .pc-date { display:none; }
+    .pc-session { flex:1 1 100%; min-height:48px; cursor:pointer; }
+    .pc-empty { flex:1 1 100%; flex-direction:row; justify-content:flex-start; min-height:48px; gap:12px; padding:0 8px; }
+    .pc-empty-small { min-height:44px; }
+    .pc-add { font-size:1.5rem; padding:6px 14px; min-height:44px; }
+    .pc-paste { min-height:44px; padding:0 10px; }
+    .pc-tpl { min-height:44px; max-width:150px; font-size:0.85rem; }
+    .pc-droplabel { display:none; }
+  }

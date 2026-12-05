@@ -17,6 +17,7 @@ import {
 import { BlocksEditor } from "./BlocksEditor";
 import { HandoutDialog } from "./HandoutDialog";
 import { PlannerCalendar } from "./PlannerCalendar";
+import { useSessionTemplates } from "../hooks/useSessionTemplates";
 
 // Plan a program as a calendar (weeks × weekdays). Click a session to edit it in the side panel,
 // drag it to move it (hold Alt to copy). program = { id?, name, description, sessions };
@@ -34,6 +35,7 @@ export function ProgramPlanner({ program, orgId, onSave, onClose }) {
   const [minWeeks, setMinWeeks] = useState(4);
   const [selectedId, setSelectedId] = useState(initial.sessions[0]?.id || null);
   const [handout, setHandout] = useState(false);
+  const templates = useSessionTemplates(orgId);
   const [clip, setClip] = useState(null);
   const [toast, setToast] = useState(null);
   const [err, setErr] = useState("");
@@ -111,6 +113,25 @@ export function ProgramPlanner({ program, orgId, onSave, onClose }) {
     const s = cloneSession(clip, week, weekday);
     commit([...sessions, s], "Session pasted");
     setSelectedId(s.id);
+  };
+  const onAddFromTemplate = (week, weekday, t) => {
+    if (atLimit) return limit();
+    if (!cellFree(sessions, week, weekday)) return full();
+    const s = cloneSession({ ...emptySession(week, weekday), title: t.title || "", blocks: t.blocks || [] }, week, weekday);
+    commit([...sessions, s], `Added “${t.name}” from a template`);
+    setSelectedId(s.id);
+  };
+  // Keyboard: Ctrl+C and Delete on a session
+  const onCopyId = (id) => {
+    const s = sessions.find((x) => x.id === id);
+    if (!s) return;
+    setClip(s);
+    setToast({ message: "Copied. Select an empty day and press Ctrl+V, or click Paste.", at: Date.now() });
+  };
+  const onDeleteId = (id) => {
+    const nb = neighbour(sessions, id, 1) || neighbour(sessions, id, -1);
+    commit(removeSession(sessions, id), "Session deleted");
+    if (selectedId === id) setSelectedId(nb?.id || null);
   };
   const onCopyToNext = (week) => {
     const next = copyWeek(sessions, week, week + 1);
@@ -204,6 +225,10 @@ export function ProgramPlanner({ program, orgId, onSave, onClose }) {
                 onDrop={onDrop}
                 onAdd={onAdd}
                 onPaste={onPaste}
+                onCopy={onCopyId}
+                onDelete={onDeleteId}
+                templates={templates}
+                onAddFromTemplate={onAddFromTemplate}
                 onCopyToNext={onCopyToNext}
                 onRepeat={onRepeat}
                 onAddWeek={() => setMinWeeks(weeks + 1)}
