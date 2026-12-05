@@ -17,3 +17,29 @@
   .cp-menu { position:static; flex-direction:row; overflow-x:auto; padding:6px; }
   .cp-item { flex:0 0 auto; white-space:nowrap; }
 }
+
+/* ── Consultation form ── */
+.cs-bar { position:sticky; top:72px; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:12px; justify-content:space-between; background:#1f130b; border:1px solid #3f2c1f; border-radius:14px; padding:10px 14px; margin-bottom:16px; }
+.cs-meter { flex:1 1 180px; min-width:140px; }
+.cs-meter-track { height:8px; border-radius:99px; background:#3f2c1f; overflow:hidden; }
+.cs-meter-fill { height:100%; background:#FF6B1A; transition:width .2s; }
+.cs-meter-label { font-size:0.82rem; color:#b3a493; margin-bottom:4px; }
+.cs-saved { font-size:0.82rem; color:#b3a493; }
+.cs-sec { background:#24160e; border:1px solid #3f2c1f; border-radius:16px; padding:18px; margin-bottom:16px; }
+.cs-sec h3 { font-family:'Barlow Condensed',sans-serif; font-size:1.35rem; color:#FF9A4D; margin-bottom:4px; }
+.cs-note { font-size:0.88rem; color:#b3a493; margin-bottom:12px; }
+.cs-q { margin-top:14px; }
+.cs-q label, .cs-q .cs-label { display:block; font-weight:600; margin-bottom:6px; color:#f0ebe3; }
+.cs-q textarea, .cs-sport textarea { box-sizing:border-box; width:100%; min-height:64px; resize:vertical; }
+.cs-scale { display:flex; gap:8px; margin-bottom:8px; }
+.cs-scale button, .cs-yn button { min-width:48px; min-height:48px; border-radius:10px; border:1px solid #3f2c1f; background:#2a1a10; color:#f0ebe3; font-weight:700; font-size:1rem; cursor:pointer; }
+.cs-scale button[aria-pressed="true"], .cs-yn button[aria-pressed="true"] { background:rgba(255,107,26,0.2); border-color:#FF6B1A; color:#FF9A4D; }
+.cs-yn { display:flex; gap:8px; margin-bottom:8px; }
+.cs-yn button { padding:0 22px; }
+.cs-warn { border:1px solid #FF6B1A; background:rgba(255,107,26,0.12); border-radius:12px; padding:10px 12px; margin:8px 0; font-size:0.92rem; }
+.cs-toggle { display:flex; align-items:center; gap:10px; min-height:48px; cursor:pointer; font-weight:600; }
+.cs-toggle input { width:22px; height:22px; flex:0 0 auto; }
+.cs-sport { border:1px solid #3f2c1f; border-radius:12px; padding:12px; margin-top:12px; background:#2a1a10; }
+.cs-sport-hint { font-size:0.85rem; color:#b3a493; margin:4px 0 8px; }
+.cs-import { border:1px dashed #FF6B1A; border-radius:12px; padding:12px 14px; margin-bottom:16px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
+@media (max-width:900px) { .cs-bar { top:0; } }

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import {
   doc,
   setDoc,
+  addDoc,
   updateDoc,
   deleteDoc,
   collection,
@@ -13,6 +14,8 @@ import {
   Timestamp,
 } from "firebase/firestore";
 import { ClientProfile } from "../components/ClientProfile";
+import { ProspectProfile } from "../components/ProspectProfile";
+import { cleanProspect, PROSPECT_STATUS } from "../lib/consultation";
 import { db } from "../firebase";
 import {
   roleLabel,
@@ -48,6 +51,70 @@ export function ClientsView({ profile, authUser, org, initialClientId = null }) 
   const [confirmId, setConfirmId] = useState(null);
   const [showInactive, setShowInactive] = useState(false);
   const [peopleMsg, setPeopleMsg] = useState("");
+  const [prospects, setProspects] = useState([]);
+  const [openProspectId, setOpenProspectId] = useState(null);
+  const [pOpen, setPOpen] = useState(false);
+  const [pForm, setPForm] = useState({ name: "", email: "", phone: "", note: "" });
+  const [pErrors, setPErrors] = useState({});
+  const [pMsg, setPMsg] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const [inviteFromProspect, setInviteFromProspect] = useState(null);
+
+  useEffect(() => {
+    let off = false;
+    (async () => {
+      try {
+        const cons = [where("orgId", "==", orgId)];
+        if (myRole === "coach") cons.push(where("coachId", "==", uid));
+        const snap = await getDocs(query(collection(db, "prospects"), ...cons));
+        if (!off) setProspects(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      } catch {
+        if (!off) setPMsg("Could not load prospects. Check the Firestore rules.");
+      }
+    })();
+    return () => { off = true; };
+  }, [orgId, myRole, uid, tick]);
+
+  const addProspect = async () => {
+    setPMsg("");
+    const r = cleanProspect(pForm);
+    setPErrors(r.errors);
+    if (!r.ok) return;
+    setBusy(true);
+    try {
+      const ref = await addDoc(collection(db, "prospects"), {
+        ...r.value,
+        orgId,
+        coachId: myRole === "coach" ? uid : coachId,
+        status: "new",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        updatedBy: uid,
+      });
+      setPForm({ name: "", email: "", phone: "", note: "" });
+      setPOpen(false);
+      setTick((t) => t + 1);
+      setOpenProspectId(ref.id);
+    } catch {
+      setPMsg("Could not add the prospect. Check your permissions and try again.");
+    }
+    setBusy(false);
+  };
+
+  // Fill the invite form from a prospect and jump to it
+  const inviteProspect = (pr) => {
+    const parts = String(pr.name || "").trim().split(/\s+/);
+    setFirstName(parts[0] || "");
+    setLastName(parts.slice(1).join(" "));
+    setInviteeEmail(pr.email || "");
+    setRole("member");
+    setCoachId(pr.coachId || uid);
+    setInviteFromProspect(pr.id);
+    setInviteOpen(true);
+    setOpenProspectId(null);
+    setMsg(`Check the details for ${pr.name} and create the invite.`);
+    window.scrollTo?.({ top: 0 });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -185,6 +252,14 @@ export function ClientsView({ profile, authUser, org, initialClientId = null }) 
       setFirstName("");
       setLastName("");
       setInviteeEmail("");
+      if (inviteFromProspect) {
+        try {
+          await updateDoc(doc(db, "prospects", inviteFromProspect), { status: "invited", updatedAt: serverTimestamp(), updatedBy: uid });
+        } catch {
+          /* the invite exists; the status is only a label */
+        }
+        setInviteFromProspect(null);
+      }
       setTick((t) => t + 1);
     } catch {
       setMsg(
@@ -329,6 +404,19 @@ export function ClientsView({ profile, authUser, org, initialClientId = null }) 
         Deactivate
       </button>
     );
+
+  const openProspect = prospects.find((x) => x.id === openProspectId);
+  if (openProspect) {
+    return (
+      <ProspectProfile
+        prospect={openProspect}
+        authUser={authUser}
+        onBack={() => setOpenProspectId(null)}
+        onInvite={inviteProspect}
+        onChanged={() => setTick((t) => t + 1)}
+      />
+    );
+  }
 
   const openClient = clients.find((c) => c.id === openClientId);
   if (openClient) {
@@ -596,6 +684,69 @@ export function ClientsView({ profile, authUser, org, initialClientId = null }) 
           ))}
         </div>
       )}
+
+      {/* Prospects */}
+      {(() => {
+        const known = new Set(people.map((x) => (x.email || "").toLowerCase()));
+        const open = prospects.filter((x) => x.status !== "archived" && !(x.emailLower && known.has(x.emailLower)));
+        const archived = prospects.filter((x) => x.status === "archived");
+        const row = (x) => (
+          <div key={x.id} className="card mb-2" style={{ padding: "10px 16px", cursor: "pointer" }} onClick={() => setOpenProspectId(x.id)}>
+            <div className="flex-between">
+              <div>
+                <b>{x.name}</b>
+                <span className="muted small"> · {PROSPECT_STATUS[x.status] || "New"}{x.email ? ` · ${x.email}` : ""}</span>
+              </div>
+              <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); setOpenProspectId(x.id); }}>Open</button>
+            </div>
+          </div>
+        );
+        return (
+          <div className="mb-4">
+            <div className="flex-between" style={{ marginBottom: 8 }}>
+              <SectionTitle>PROSPECTS ({open.length})</SectionTitle>
+              <button className="btn btn-ghost btn-sm" onClick={() => setPOpen((o) => !o)}>{pOpen ? "Hide" : "+ Add prospect"}</button>
+            </div>
+            {pMsg && <p className="small mb-2" style={{ color: "#ff7070" }}>{pMsg}</p>}
+            {pOpen && (
+              <div className="card mb-3">
+                <p className="muted small mb-2">Someone you are meeting but who has no account yet. You can fill in the consultation now and invite them later.</p>
+                <div className="grid-2">
+                  <div>
+                    <label htmlFor="pr-name">Name</label>
+                    <input id="pr-name" value={pForm.name} onChange={(e) => setPForm({ ...pForm, name: e.target.value })} />
+                    {pErrors.name && <p className="small" style={{ color: "#ff7070" }}>{pErrors.name}</p>}
+                  </div>
+                  <div>
+                    <label htmlFor="pr-email">Email (needed to invite)</label>
+                    <input id="pr-email" type="email" value={pForm.email} onChange={(e) => setPForm({ ...pForm, email: e.target.value })} />
+                    {pErrors.email && <p className="small" style={{ color: "#ff7070" }}>{pErrors.email}</p>}
+                  </div>
+                  <div>
+                    <label htmlFor="pr-phone">Phone</label>
+                    <input id="pr-phone" value={pForm.phone} onChange={(e) => setPForm({ ...pForm, phone: e.target.value })} />
+                  </div>
+                  <div>
+                    <label htmlFor="pr-note">Note</label>
+                    <input id="pr-note" value={pForm.note} onChange={(e) => setPForm({ ...pForm, note: e.target.value })} />
+                  </div>
+                </div>
+                <button className="btn btn-primary btn-sm" style={{ marginTop: 12 }} onClick={addProspect} disabled={busy}>Add and open</button>
+              </div>
+            )}
+            {open.length === 0 && !pOpen && <p className="muted small">No prospects right now.</p>}
+            {open.map(row)}
+            {archived.length > 0 && (
+              <>
+                <button className="btn btn-ghost btn-sm" onClick={() => setShowArchived((v) => !v)}>
+                  {showArchived ? "Hide archived" : `Show archived (${archived.length})`}
+                </button>
+                {showArchived && <div style={{ marginTop: 8 }}>{archived.map(row)}</div>}
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       {/* People */}
       {peopleMsg && (

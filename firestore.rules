@@ -138,8 +138,11 @@ service cloud.firestore {
         && d.updatedBy == request.auth.uid;
     }
     match /clientProfiles/{cid} {
+      // A client that has no details yet has no document: staff may "read" that empty spot (it reveals nothing),
+      // otherwise the page cannot tell "nothing saved yet" from "no access".
       allow read: if signedIn() && isActive() && (
-        (isAdmin() && resource.data.orgId == myOrg())
+        (resource == null && (isAdmin() || isCoach()))
+        || (isAdmin() && resource.data.orgId == myOrg())
         || (isCoach() && resource.data.orgId == myOrg() && resource.data.coachId == request.auth.uid)
       );
       allow create: if signedIn() && (isAdmin() || isCoach())
@@ -474,6 +477,73 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
       allow delete: if (isAdmin() || isCoach()) && resource.data.orgId == myOrg()
         && (isAdmin() || resource.data.createdBy == request.auth.uid);
+    }
+
+    // ── Prospects and consultations (staff only) ──────────────────────────────
+    // A prospect is a person without an account. A consultation is the first-meeting form; its document id is
+    // the client's uid or the prospect's id. Both hold sensitive details, so only admins and the owning coach read them.
+    function validProspect(d) {
+      return d.keys().hasOnly(['orgId', 'coachId', 'name', 'email', 'emailLower', 'phone', 'note', 'status', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.email is string && d.email.size() <= 120
+        && d.emailLower is string && d.emailLower.size() <= 120
+        && d.phone is string && d.phone.size() <= 40
+        && d.note is string && d.note.size() <= 500
+        && d.status in ['new', 'invited', 'archived']
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+    match /prospects/{pid} {
+      allow read: if signedIn() && isActive() && (isAdmin() || isCoach())
+        && resource.data.orgId == myOrg()
+        && (isAdmin() || resource.data.coachId == request.auth.uid);
+      allow create: if signedIn() && (isAdmin() || isCoach())
+        && validProspect(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.orgId == myOrg()
+        && request.resource.data.status == 'new'
+        && (isAdmin() || request.resource.data.coachId == request.auth.uid);
+      allow update: if isStaffOf(resource.data)
+        && validProspect(request.resource.data)
+        && request.resource.data.orgId == resource.data.orgId
+        && request.resource.data.coachId == resource.data.coachId
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    function validConsultation(d) {
+      return d.keys().hasOnly(['orgId', 'coachId', 'subjectType', 'subjectId', 'answers', 'athlete', 'sports', 'completed', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['orgId', 'coachId', 'subjectType', 'subjectId', 'answers', 'athlete', 'sports', 'completed', 'updatedAt', 'updatedBy'])
+        && d.subjectType in ['client', 'prospect']
+        && d.answers is map && d.answers.size() <= 120
+        && d.athlete is bool && d.completed is bool
+        && d.sports is list && d.sports.size() <= 10
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+    match /consultations/{sid} {
+      // A form that was never started has no document: staff may "read" that empty spot (it reveals nothing).
+      allow read: if signedIn() && isActive() && (
+        (resource == null && (isAdmin() || isCoach()))
+        || (isAdmin() && resource.data.orgId == myOrg())
+        || (isCoach() && resource.data.orgId == myOrg() && resource.data.coachId == request.auth.uid)
+      );
+      allow create: if signedIn() && (isAdmin() || isCoach())
+        && validConsultation(request.resource.data)
+        && request.resource.data.subjectId == sid
+        && request.resource.data.orgId == myOrg()
+        && (isAdmin() || request.resource.data.coachId == request.auth.uid)
+        && (request.resource.data.subjectType == 'client'
+            ? (userDoc(sid).data.orgId == myOrg() && userDoc(sid).data.coachId == request.resource.data.coachId)
+            : (get(/databases/$(database)/documents/prospects/$(sid)).data.orgId == myOrg()
+               && get(/databases/$(database)/documents/prospects/$(sid)).data.coachId == request.resource.data.coachId));
+      allow update: if isStaffOf(resource.data)
+        && validConsultation(request.resource.data)
+        && request.resource.data.subjectId == resource.data.subjectId
+        && request.resource.data.subjectType == resource.data.subjectType
+        && request.resource.data.orgId == resource.data.orgId
+        && request.resource.data.coachId == resource.data.coachId;
+      allow delete: if false;
     }
 
     match /{document=**} {
