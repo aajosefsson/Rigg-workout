@@ -2,6 +2,7 @@ import {
   entryKey,
   exercisesOf,
   formatCell,
+  isDetailed,
   orphanEntries,
   perSetVarsOf,
   setNumbers,
@@ -47,7 +48,7 @@ export const buildResultView = (block, get, all, lookup) => {
   const exs = exercisesOf(block);
   const groupDefs = exs.length
     ? exs.map((name, i) => ({ name, no: i + 1 }))
-    : per.length
+    : per.length || isDetailed(block)
       ? [{ name: "", no: 0 }]
       : [];
   const sets = setNumbers(block);

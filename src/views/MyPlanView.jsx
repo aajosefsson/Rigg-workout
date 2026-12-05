@@ -19,7 +19,7 @@ import {
   addDays,
   getWeekDates,
 } from "../lib/dates";
-import { fieldKeys, describeFields, exercisesOf } from "../lib/resultFields";
+import { saveKeys, describeFields, exercisesOf } from "../lib/resultFields";
 import { ResultInputs } from "../components/ResultInputs";
 import { SectionTitle } from "../components/SectionTitle";
 import { ProgressPanel } from "../components/ProgressPanel";
@@ -124,7 +124,7 @@ export function MyPlanView({ profile, authUser, org }) {
     const key = `${wod.id}_${block.name}`;
     const draft = draftFor(wod, block);
     const vals = {};
-    fieldKeys(block).forEach((k) => {
+    saveKeys(block).forEach((k) => {
       const t = String(draft[k] ?? "").trim();
       if (t) vals[k] = t.slice(0, 200);
     });

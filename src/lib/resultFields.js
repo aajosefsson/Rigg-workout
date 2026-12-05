@@ -39,6 +39,15 @@ export const exerciseGroups = (block) => {
     ? ex.map((name, i) => ({ name, no: i + 1 }))
     : [{ name: "", no: 0 }];
 };
+// A set (of an exercise) can also just be ticked as done, without any numbers. Stored as "Done", "Done#2", "Done@1", "Done#2@1" = "1".
+export const DONE = "Done";
+export const doneKeys = (block) =>
+  isDetailed(block)
+    ? exerciseGroups(block).flatMap((g) => setNumbers(block).map((sn) => entryKey(DONE, sn, g.no)))
+    : [];
+export const isSetDone = (get, setNo, exNo) => String(get(entryKey(DONE, setNo, exNo)) ?? "").trim() !== "";
+// Every key a member's results may be saved under for a block
+export const saveKeys = (block) => [...fieldKeys(block), ...doneKeys(block)];
 export const cleanBlock = (b) => ({ ...b, exercises: exercisesOf(b) }); // run when a session is saved: no empty names
 
 // Every input a member fills in for a block, in order, with a readable label
@@ -79,6 +88,7 @@ export const formatCell = (per, setNo, exNo, get) => {
             : val,
     );
   });
+  if (!parts.length && isSetDone(get, setNo, exNo)) return "✓ Done";
   return parts.join(" · ");
 };
 
@@ -87,7 +97,8 @@ export const resultColumns = (block) => {
   const per = perSetVarsOf(block),
     exs = exercisesOf(block),
     cols = [];
-  if (per.length && exs.length) {
+  const sets = isDetailed(block);
+  if (sets && exs.length) {
     exs.forEach((name, i) =>
       cols.push({
         label: name,
@@ -101,7 +112,7 @@ export const resultColumns = (block) => {
             .join("\n"),
       }),
     );
-  } else if (per.length) {
+  } else if (sets) {
     setNumbers(block).forEach((sn) =>
       cols.push({
         label: `Set ${sn}`,
@@ -122,7 +133,7 @@ export const resultColumns = (block) => {
 
 // Values that were logged under a different setup than the block has now (so nothing is ever hidden)
 export const orphanEntries = (block, all) => {
-  const known = new Set(fieldKeys(block));
+  const known = new Set(saveKeys(block));
   return Object.entries(all || {}).filter(
     ([k, v]) => !known.has(k) && String(v ?? "").trim(),
   );
@@ -133,7 +144,8 @@ export const describeResults = (block, get, all) => {
   const per = perSetVarsOf(block),
     exs = exercisesOf(block),
     out = [];
-  if (per.length && exs.length) {
+  const detailed = isDetailed(block);
+  if (detailed && exs.length) {
     exs.forEach((name, i) => {
       const t = setNumbers(block)
         .map((sn) => {
@@ -144,7 +156,7 @@ export const describeResults = (block, get, all) => {
         .join(" / ");
       if (t) out.push(`${name}: ${t}`);
     });
-  } else if (per.length) {
+  } else if (detailed) {
     setNumbers(block).forEach((sn) => {
       const t = formatCell(per, sn, 0, get);
       if (t) out.push(`Set ${sn}: ${t}`);
@@ -180,5 +192,7 @@ export const describeFields = (block) => {
   if (singles.length) parts.push(`${singles.map(shortName).join(", ")} once`);
   return parts.length
     ? `Members log: ${parts.join(", then ")}.`
-    : "No result fields chosen. Members just mark the block as done.";
+    : isDetailed(block)
+      ? "No result fields chosen. Members tick each set as done."
+      : "No result fields chosen. Members just mark the block as done.";
 };

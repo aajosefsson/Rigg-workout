@@ -9,7 +9,7 @@ import {
   addDays,
   getWeekDates,
 } from "../lib/dates";
-import { fieldKeys, describeFields, exercisesOf } from "../lib/resultFields";
+import { saveKeys, describeFields, exercisesOf } from "../lib/resultFields";
 import { useClassResults } from "../hooks/useClassResults";
 import { ResultInputs } from "../components/ResultInputs";
 import { ResultsTable } from "../components/ResultsTable";
@@ -124,7 +124,7 @@ export function MemberView({ allWorkouts, periods, getSessionMembers, memberRost
   const handleBlockDone = (bi) => {
     const block = wod.blocks[bi];
     const vals = {};
-    fieldKeys(block).forEach((k) => {
+    saveKeys(block).forEach((k) => {
       vals[k] = String(valueFor(block, k) ?? "")
         .trim()
         .slice(0, 200);

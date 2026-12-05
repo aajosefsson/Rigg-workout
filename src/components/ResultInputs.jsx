@@ -1,5 +1,7 @@
 import {
+  DONE,
   SET_SHORT,
+  isDetailed,
   blockSets,
   perSetVarsOf,
   singleVarsOf,
@@ -16,7 +18,10 @@ export function ResultInputs({ block, getValue, setValue, idPrefix }) {
   const groups = exerciseGroups(block);
   const setNos = setNumbers(block);
   const id = (k) => `${idPrefix}_${k.replace(/\W+/g, "_")}`;
-  const cols = `${sets > 1 ? "46px " : ""}repeat(${per.length}, minmax(0, 1fr))${sets > 1 ? " auto" : ""}`;
+  // with number boxes the buttons shrink to icons so the boxes keep their width
+  const compact = per.length > 0;
+  // set label | the number boxes (or one empty stretch) | Done | same-as-above
+  const cols = `${sets > 1 ? "46px " : ""}${per.length ? `repeat(${per.length}, minmax(0, 1fr)) ` : ""}${compact ? "48px" : "88px"}${sets > 1 ? (compact ? " 44px" : " 76px") : ""}`;
   const headStyle = {
     fontSize: "0.7rem",
     fontWeight: 700,
@@ -35,7 +40,7 @@ export function ResultInputs({ block, getValue, setValue, idPrefix }) {
     );
   return (
     <>
-      {per.length > 0 &&
+      {(per.length > 0 || isDetailed(block)) &&
         groups.map((g) => (
           <div key={g.no} style={{ marginBottom: "16px" }}>
             {g.name && (
@@ -49,6 +54,7 @@ export function ResultInputs({ block, getValue, setValue, idPrefix }) {
                 {g.name}
               </div>
             )}
+            {per.length > 0 && (
             <div
               style={{
                 display: "grid",
@@ -63,8 +69,10 @@ export function ResultInputs({ block, getValue, setValue, idPrefix }) {
                   {v}
                 </span>
               ))}
+              <span />
               {sets > 1 && <span />}
             </div>
+            )}
             {setNos.map((sn) => (
               <div
                 key={sn}
@@ -97,17 +105,33 @@ export function ResultInputs({ block, getValue, setValue, idPrefix }) {
                     />
                   );
                 })}
+                {(() => {
+                  const dk = entryKey(DONE, sn, g.no);
+                  const isDone = String(getValue(dk) ?? "").trim() !== "";
+                  return (
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${isDone ? "btn-primary" : "btn-ghost"}`}
+                      style={{ minHeight: "44px", width: "100%", padding: compact ? "0" : undefined, justifyContent: "center", whiteSpace: "nowrap" }}
+                      aria-pressed={isDone}
+                      aria-label={`${g.name ? g.name + ", " : ""}${sn ? `set ${sn}, ` : ""}done`}
+                      onClick={() => setValue(dk, isDone ? "" : "1")}
+                    >
+                      {compact ? "✓" : isDone ? "✓ Done" : "Done"}
+                    </button>
+                  );
+                })()}
                 {sets > 1 &&
                   (sn > 1 ? (
                     <button
                       type="button"
                       className="btn btn-ghost btn-xs"
-                      style={{ padding: "6px 8px", whiteSpace: "nowrap" }}
+                      style={{ padding: "6px 8px", whiteSpace: "nowrap", minHeight: "44px", width: "100%", justifyContent: "center" }}
                       title={`Same as set ${sn - 1}`}
                       aria-label={`Copy set ${sn - 1} to set ${sn}${g.name ? ` for ${g.name}` : ""}`}
                       onClick={() => copyPrev(g.no, sn)}
                     >
-                      ↑ same
+                      {compact ? "↑" : "↑ same"}
                     </button>
                   ) : (
                     <span />

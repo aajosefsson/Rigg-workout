@@ -4,6 +4,10 @@ import {
   fieldList,
   describeResults,
   cleanBlock,
+  doneKeys,
+  formatCell,
+  orphanEntries,
+  describeFields,
 } from "./resultFields";
 
 describe("resultFields", () => {
@@ -64,5 +68,24 @@ describe("resultFields", () => {
       "Squat",
       "Press",
     ]);
+  });
+});
+
+describe("done flags", () => {
+  const block = { name: "A", sets: 2, exercises: ["Squat"], variables: ["Weight (kg)"] };
+  it("has a done key per set and exercise, only for detailed blocks", () => {
+    expect(doneKeys(block)).toEqual(["Done#1@1", "Done#2@1"]);
+    expect(doneKeys({ name: "B", variables: ["Comment"] })).toEqual([]);
+  });
+  it("shows a done-only set, and values win over the flag", () => {
+    const get = (k) => ({ "Done#1@1": "1", "Weight (kg)#2@1": "90", "Done#2@1": "1" })[k];
+    expect(formatCell(["Weight (kg)"], 1, 1, get)).toBe("✓ Done");
+    expect(formatCell(["Weight (kg)"], 2, 1, get)).toBe("90 kg");
+  });
+  it("does not report done flags as an earlier setup", () => {
+    expect(orphanEntries(block, { "Done#1@1": "1", "Old#1": "5" }).map((e) => e[0])).toEqual(["Old#1"]);
+  });
+  it("describes a block with sets but no fields", () => {
+    expect(describeFields({ name: "C", sets: 3 })).toBe("No result fields chosen. Members tick each set as done.");
   });
 });
