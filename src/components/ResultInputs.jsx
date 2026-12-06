@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { BlockTimer } from "./BlockTimer";
+import { useTimer } from "../hooks/useTimer";
+import { DEFAULT_REST, RESTS } from "../lib/timer";
 import {
   DONE,
   SET_SHORT,
@@ -10,8 +14,29 @@ import {
   exerciseGroups,
 } from "../lib/resultFields";
 
+// Rest length after a set is a per-device choice
+const REST_KEY = "bp-rest-seconds";
+const loadRest = () => {
+  try {
+    const v = Number(localStorage.getItem(REST_KEY));
+    return localStorage.getItem(REST_KEY) !== null && RESTS.includes(v) ? v : DEFAULT_REST;
+  } catch {
+    return DEFAULT_REST;
+  }
+};
+
 // Member side: the input fields for one block (per exercise and/or a row per set, as the coach asked for)
 export function ResultInputs({ block, getValue, setValue, idPrefix }) {
+  const timer = useTimer();
+  const [rest, setRestState] = useState(loadRest);
+  const setRest = (v) => {
+    setRestState(v);
+    try {
+      localStorage.setItem(REST_KEY, String(v));
+    } catch {
+      /* not saved on this device */
+    }
+  };
   const sets = blockSets(block);
   const per = perSetVarsOf(block);
   const singles = singleVarsOf(block);
@@ -40,6 +65,7 @@ export function ResultInputs({ block, getValue, setValue, idPrefix }) {
     );
   return (
     <>
+      <BlockTimer timer={timer} rest={rest} setRest={setRest} />
       {(per.length > 0 || isDetailed(block)) &&
         groups.map((g) => (
           <div key={g.no} style={{ marginBottom: "16px" }}>
@@ -115,7 +141,10 @@ export function ResultInputs({ block, getValue, setValue, idPrefix }) {
                       style={{ minHeight: "44px", width: "100%", padding: compact ? "0" : undefined, justifyContent: "center", whiteSpace: "nowrap" }}
                       aria-pressed={isDone}
                       aria-label={`${g.name ? g.name + ", " : ""}${sn ? `set ${sn}, ` : ""}done`}
-                      onClick={() => setValue(dk, isDone ? "" : "1")}
+                      onClick={() => {
+                        setValue(dk, isDone ? "" : "1");
+                        if (!isDone && rest > 0 && !(timer.t?.kind === "stopwatch" && timer.t.running)) timer.start("countdown", rest, "Rest");
+                      }}
                     >
                       {compact ? "✓" : isDone ? "✓ Done" : "Done"}
                     </button>

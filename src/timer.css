@@ -1,0 +1,13 @@
+  .bt-open { margin-bottom: 10px; }
+  .bt { background: rgba(255,107,26,0.08); border: 1px solid rgba(255,107,26,0.3); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  .bt-clock { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .bt-time { font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 2.2rem; line-height: 1; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; color: #FF6B1A; }
+  .bt-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #b3a493; }
+  .bt-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+  .bt-buttons .btn { min-height: 40px; }
+  .bt-select, .bt-rest select { background: #24160e; border: 1px solid #3f2c1f; border-radius: 8px; color: #f0ebe3; font-family: inherit; font-size: 0.85rem; padding: 6px 8px; min-height: 40px; cursor: pointer; width: auto; }
+  .bt-rest { display: flex; align-items: center; gap: 8px; flex: 1 0 100%; font-size: 0.8rem; color: #b3a493; margin: 0; }
+  .bt-done { animation: bt-pulse 0.9s ease-in-out infinite alternate; border-color: #FF6B1A; }
+  .bt-done .bt-time { color: #fff; }
+  @keyframes bt-pulse { from { background: rgba(255,107,26,0.12); } to { background: rgba(255,107,26,0.45); } }
+  @media (prefers-reduced-motion: reduce) { .bt-done { animation: none; background: rgba(255,107,26,0.4); } }
