@@ -22,6 +22,7 @@ import {
 } from "../lib/dates";
 import {
   blockSets,
+  restField,
   exercisesOf,
   isDetailed,
   perSetVarsOf,
@@ -42,6 +43,7 @@ import { TemplateBar } from "../components/TemplateBar";
 import { entriesFromWorkouts } from "../lib/progress";
 import { PlannerCalendar } from "../components/PlannerCalendar";
 import { dateAt, planCopies, toCalSessions } from "../lib/clientCalendar";
+import { Icon } from "../components/Icon";
 
 const CAL_WEEKS = 4;
 
@@ -396,6 +398,7 @@ export function ClientPlan({
       description: b.description.trim(),
       variables: b.variables || [],
       sets: blockSets(b),
+      ...restField(b),
       exercises: exercisesOf(b),
     }));
     const base = {
@@ -471,6 +474,7 @@ export function ClientPlan({
         description: b.description.trim(),
         variables: b.variables || [],
         sets: blockSets(b),
+        ...restField(b),
         exercises: exercisesOf(b),
       }));
       await setDoc(doc(collection(db, "clientWorkouts")), {
@@ -615,7 +619,7 @@ export function ClientPlan({
             className="btn btn-ghost btn-sm"
             onClick={() => setWeekStart(addDays(weekStart, -7 * CAL_WEEKS))}
           >
-            ← Earlier
+            <Icon name="caretLeft" /> Earlier
           </button>
           <button
             className="btn btn-ghost btn-sm"
@@ -627,7 +631,7 @@ export function ClientPlan({
             className="btn btn-ghost btn-sm"
             onClick={() => setWeekStart(addDays(weekStart, 7 * CAL_WEEKS))}
           >
-            Later →
+            Later <Icon name="caretRight" />
           </button>
         </div>
       </div>
@@ -857,8 +861,9 @@ export function ClientPlan({
                             <button
                               className="btn btn-danger btn-xs"
                               onClick={() => removeBlock(idx)}
+                              aria-label={`Remove block ${idx + 1}`}
                             >
-                              ✕
+                              <Icon name="x" />
                             </button>
                           </div>
                           <div className="flex gap-2 mb-2" style={{ flexWrap: "wrap" }}>

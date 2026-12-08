@@ -18,6 +18,7 @@ import { BlocksEditor } from "./BlocksEditor";
 import { HandoutDialog } from "./HandoutDialog";
 import { PlannerCalendar } from "./PlannerCalendar";
 import { useSessionTemplates } from "../hooks/useSessionTemplates";
+import { Icon } from "./Icon";
 
 // Plan a program as a calendar (weeks × weekdays). Click a session to edit it in the side panel,
 // drag it to move it (hold Alt to copy). program = { id?, name, description, sessions };
@@ -250,8 +251,8 @@ export function ProgramPlanner({ program, orgId, onSave, onClose }) {
                     <div className="flex-between">
                       <div style={{ fontWeight: 700, color: "#FF6B1A" }}>{sessionLabel(selected)}</div>
                       <div className="flex gap-2">
-                        <button className="btn btn-ghost btn-xs" onClick={() => setSelectedId(prev.id)} disabled={!prev} aria-label="Previous session">←</button>
-                        <button className="btn btn-ghost btn-xs" onClick={() => setSelectedId(next.id)} disabled={!next} aria-label="Next session">→</button>
+                        <button className="btn btn-ghost btn-xs" onClick={() => setSelectedId(prev.id)} disabled={!prev} aria-label="Previous session"><Icon name="caretLeft" /></button>
+                        <button className="btn btn-ghost btn-xs" onClick={() => setSelectedId(next.id)} disabled={!next} aria-label="Next session"><Icon name="caretRight" /></button>
                       </div>
                     </div>
                     <div className="flex gap-2 mt-2">

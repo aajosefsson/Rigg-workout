@@ -4,6 +4,7 @@ import { db } from "../../firebase";
 import { embedUrl, exerciseId, parseLibraryList } from "../../lib/exercises";
 import { useExerciseImages } from "../../hooks/useExerciseImages";
 import { ExerciseImagePicker } from "../../components/ExerciseImagePicker";
+import { Icon } from "../../components/Icon";
 
 // ─── EXERCISE LIBRARY (admin): name + video link per exercise ──────────────────
 export function ExerciseLibraryAdmin({ library, orgId }) {
@@ -147,7 +148,7 @@ export function ExerciseLibraryAdmin({ library, orgId }) {
               <button className="btn btn-ghost btn-xs" onClick={() => setConfirmDel(null)}>No</button>
             </>
           ) : (
-            <button className="btn btn-ghost btn-xs" style={{ color: "#ff7070" }} onClick={() => remove(e.id)}>✕</button>
+            <button className="btn btn-ghost btn-xs" style={{ color: "#ff7070" }} onClick={() => remove(e.id)} aria-label={`Remove ${e.name}`}><Icon name="x" /></button>
           )}
         </div>
       ))}

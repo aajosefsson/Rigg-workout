@@ -7,6 +7,7 @@ import {
 import { cleanBlock, fieldList, fieldKeys } from "../../lib/resultFields";
 import { useClassResults } from "../../hooks/useClassResults";
 import { ResultFieldsEditor } from "../../components/ResultFieldsEditor";
+import { Icon } from "../../components/Icon";
 
 // ─── WOD EDITOR ───────────────────────────────────────────────────────────────
 export function WodEditor({
@@ -368,7 +369,7 @@ export function WodEditor({
                   : {}
               }
             >
-              {members.includes(name) ? "✓ " : ""}
+              {members.includes(name) ? <><Icon name="check" /> </> : null}
               {name}
             </button>
           ))}

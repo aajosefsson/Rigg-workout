@@ -3,6 +3,7 @@ import "../planner.css";
 import { DAYS } from "../lib/dates";
 import { BLOCK_COLORS } from "../lib/constants";
 import { cellFree, cellSessions, stepCell, weekStats } from "../lib/calendarOps";
+import { Icon } from "./Icon";
 
 // Calendar grid: one row per week, one column per weekday, up to two sessions per day.
 // It only shows and reports; the parent owns the data.
@@ -106,12 +107,12 @@ export function PlannerCalendar({
                 <div className="pc-weekbtns">
                   {week < weeks && (
                     <button type="button" className="btn btn-ghost btn-xs" onClick={() => onCopyToNext(week)} title={copyHint}>
-                      Copy ↓
+                      <Icon name="copy" /> Copy <Icon name="arrowDown" />
                     </button>
                   )}
                   {week < weeks && (
                     <button type="button" className="btn btn-ghost btn-xs" onClick={() => onRepeat(week)} title="Repeat this week over all following weeks">
-                      Repeat ↓↓
+                      <Icon name="repeat" /> Repeat
                     </button>
                   )}
                 </div>

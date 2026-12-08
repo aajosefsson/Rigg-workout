@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { resizeToDataUrl } from "../lib/imageResize";
 import { removeExerciseImage, saveExerciseImage } from "../hooks/useExerciseImages";
+import { Icon } from "./Icon";
 
 // One exercise: its picture (or an empty slot) with Add / Replace / Remove. Saved in the exercise library.
 export function ExerciseImagePicker({ orgId, name, data }) {
@@ -45,7 +46,7 @@ export function ExerciseImagePicker({ orgId, name, data }) {
         {busy ? "Saving…" : data ? "Replace" : "Add image"}
       </button>
       {data && !busy && (
-        <button type="button" className="btn btn-ghost btn-sm" style={{ color: "#ff7070" }} onClick={remove} aria-label={`Remove picture for ${name}`}>✕</button>
+        <button type="button" className="btn btn-ghost btn-sm" style={{ color: "#ff7070" }} onClick={remove} aria-label={`Remove picture for ${name}`}><Icon name="x" /></button>
       )}
       {err && <div role="alert" style={{ flexBasis: "100%", color: "#ff7070", fontSize: "0.8rem" }}>{err}</div>}
     </div>

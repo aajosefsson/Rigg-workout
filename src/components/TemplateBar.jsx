@@ -10,7 +10,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { db } from "../firebase";
-import { blockSets, exercisesOf } from "../lib/resultFields";
+import { blockSets, exercisesOf, restField } from "../lib/resultFields";
 
 // A shared library of sessions the staff can reuse.
 // templates/{id} = { orgId, name, title, blocks, createdBy, createdByName, createdAt }
@@ -80,6 +80,7 @@ export function TemplateBar({ profile, authUser, getCurrent, onApply, allowApply
           description: b.description.trim(),
           variables: b.variables || [],
           sets: blockSets(b),
+          ...restField(b),
           exercises: exercisesOf(b),
         })),
         createdBy: uid,

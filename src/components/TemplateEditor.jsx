@@ -2,6 +2,7 @@ import { useState } from "react";
 import { addDoc, updateDoc, deleteDoc, setDoc, collection, doc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 import { TYPES, cleanTemplate, moveItem, newId } from "../lib/consultation";
+import { Icon } from "./Icon";
 
 // Edit the questions of the form: wording, type, order, sections. Can be saved as a template shared in the organization.
 export function TemplateEditor({ template, templates, answers, profile, authUser, defaultId, onChange, onDone, onUseTemplate }) {
@@ -133,11 +134,11 @@ export function TemplateEditor({ template, templates, answers, profile, authUser
               <input id={"ts-" + s.id} value={s.title} onChange={(e) => patchSection(i, { title: e.target.value })} />
             </div>
             <div className="cs-ed-ctrl" style={{ marginTop: 26 }}>
-              <button type="button" className="cs-ic" aria-label="Move section up" disabled={i === 0} onClick={() => setSections(moveItem(sections, i, -1))}>↑</button>
-              <button type="button" className="cs-ic" aria-label="Move section down" disabled={i === sections.length - 1} onClick={() => setSections(moveItem(sections, i, 1))}>↓</button>
+              <button type="button" className="cs-ic" aria-label="Move section up" disabled={i === 0} onClick={() => setSections(moveItem(sections, i, -1))}><Icon name="arrowUp" /></button>
+              <button type="button" className="cs-ic" aria-label="Move section down" disabled={i === sections.length - 1} onClick={() => setSections(moveItem(sections, i, 1))}><Icon name="arrowDown" /></button>
               <button type="button" className="cs-ic" aria-label="Delete section"
                 onClick={() => askDelete("s" + s.id, s.questions.some(hasAns), () => setSections(sections.filter((_, k) => k !== i)))}>
-                {confirm === "s" + s.id ? "Sure?" : "✕"}
+                {confirm === "s" + s.id ? "Sure?" : <Icon name="x" />}
               </button>
             </div>
           </div>
@@ -159,12 +160,12 @@ export function TemplateEditor({ template, templates, answers, profile, authUser
                 </div>
                 <div className="cs-ed-ctrl">
                   <button type="button" className="cs-ic" aria-label="Move question up" disabled={j === 0}
-                    onClick={() => patchSection(i, { questions: moveItem(s.questions, j, -1) })}>↑</button>
+                    onClick={() => patchSection(i, { questions: moveItem(s.questions, j, -1) })}><Icon name="arrowUp" /></button>
                   <button type="button" className="cs-ic" aria-label="Move question down" disabled={j === s.questions.length - 1}
-                    onClick={() => patchSection(i, { questions: moveItem(s.questions, j, 1) })}>↓</button>
+                    onClick={() => patchSection(i, { questions: moveItem(s.questions, j, 1) })}><Icon name="arrowDown" /></button>
                   <button type="button" className="cs-ic" aria-label="Delete question"
                     onClick={() => askDelete("q" + q.id, hasAns(q), () => patchSection(i, { questions: s.questions.filter((_, k) => k !== j) }))}>
-                    {confirm === "q" + q.id ? "Sure?" : "✕"}
+                    {confirm === "q" + q.id ? "Sure?" : <Icon name="x" />}
                   </button>
                 </div>
               </div>

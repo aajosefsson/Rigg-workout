@@ -21,6 +21,7 @@ import { PlannerCalendar } from "../../components/PlannerCalendar";
 import { useSessionTemplates } from "../../hooks/useSessionTemplates";
 import { HandoutDialog } from "../../components/HandoutDialog";
 import { dateAt, planCopies, toCalSessions } from "../../lib/clientCalendar";
+import { Icon } from "../../components/Icon";
 
 const CAL_WEEKS = 4;
 // ids are numbers made from the clock; bulk copies need a fresh one each
@@ -322,7 +323,7 @@ export function PlannerAdmin({
             onClick={() => setWeekOffset((w) => Math.max(0, w - CAL_WEEKS))}
             disabled={weekOffset <= 0}
           >
-            ← Earlier
+            <Icon name="caretLeft" /> Earlier
           </button>
           <button
             className="btn btn-ghost btn-sm"
@@ -345,7 +346,7 @@ export function PlannerAdmin({
             }
             disabled={weekOffset >= maxStart}
           >
-            Later →
+            Later <Icon name="caretRight" />
           </button>
         </div>
       </div>
@@ -576,7 +577,7 @@ export function PlannerAdmin({
                                     }))
                                   }
                                 >
-                                  ✕
+                                  <Icon name="x" />
                                 </button>
                               </div>
                               <div
@@ -703,7 +704,7 @@ export function PlannerAdmin({
                                         : {}
                                     }
                                   >
-                                    {isIn ? "✓ " : ""}
+                                    {isIn ? <><Icon name="check" /> </> : null}
                                     {name}
                                   </button>
                                 );

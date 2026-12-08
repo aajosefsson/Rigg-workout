@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ClassProgress } from "../../components/ClassProgress";
+import { Icon } from "../../components/Icon";
 
 // ─── MEMBERS ADMIN ─────────────────────────────────────────────────────────────
 export function MembersAdmin({ memberRoster, editMemberRoster, allWorkouts }) {
@@ -179,14 +180,16 @@ export function MembersAdmin({ memberRoster, editMemberRoster, allWorkouts }) {
                     <button
                       className="btn btn-primary btn-xs"
                       onClick={() => saveEdit(name)}
+                      aria-label="Save name"
                     >
-                      ✓
+                      <Icon name="check" />
                     </button>
                     <button
                       className="btn btn-ghost btn-xs"
                       onClick={() => setEditingName(null)}
+                      aria-label="Cancel"
                     >
-                      ✕
+                      <Icon name="x" />
                     </button>
                   </>
                 ) : confirmRename?.from === name ? (
@@ -239,8 +242,9 @@ export function MembersAdmin({ memberRoster, editMemberRoster, allWorkouts }) {
                       className="btn btn-ghost btn-xs"
                       onClick={() => deleteMember(name)}
                       style={{ color: "#ff7070" }}
+                      aria-label="Remove"
                     >
-                      ✕
+                      <Icon name="x" />
                     </button>
                   </>
                 )}

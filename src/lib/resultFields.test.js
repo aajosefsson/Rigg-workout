@@ -8,6 +8,8 @@ import {
   formatCell,
   orphanEntries,
   describeFields,
+  restOf,
+  restField,
 } from "./resultFields";
 
 describe("resultFields", () => {
@@ -87,5 +89,24 @@ describe("done flags", () => {
   });
   it("describes a block with sets but no fields", () => {
     expect(describeFields({ name: "C", sets: 3 })).toBe("No result fields chosen. Members tick each set as done.");
+  });
+});
+
+describe("rest after a set", () => {
+  it("defaults to 90 s and accepts the coach's choice", () => {
+    expect(restOf({})).toBe(90);
+    expect(restOf(null)).toBe(90);
+    expect(restOf({ restSeconds: 60 })).toBe(60);
+    expect(restOf({ restSeconds: 0 })).toBe(0);
+  });
+  it("ignores values that make no sense", () => {
+    expect(restOf({ restSeconds: -5 })).toBe(90);
+    expect(restOf({ restSeconds: 9999 })).toBe(90);
+    expect(restOf({ restSeconds: "60" })).toBe(90);
+  });
+  it("only copies the field when it was chosen", () => {
+    expect(restField({})).toEqual({});
+    expect(restField({ restSeconds: 45 })).toEqual({ restSeconds: 45 });
+    expect(restField({ restSeconds: 0 })).toEqual({ restSeconds: 0 });
   });
 });

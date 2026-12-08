@@ -1,5 +1,6 @@
 import { BLOCK_COLORS, BLOCK_TEMPLATES, templatePatch } from "../lib/constants";
 import { ResultFieldsEditor } from "./ResultFieldsEditor";
+import { Icon } from "./Icon";
 
 // Edits a list of blocks (A to D): description, quick templates and what the client should log.
 // Controlled: blocks in, onChange(newBlocks) out.
@@ -26,7 +27,7 @@ export function BlocksEditor({ blocks, onChange }) {
               aria-label={`Remove block ${block.name}`}
               onClick={() => removeBlock(idx)}
             >
-              ✕
+              <Icon name="x" />
             </button>
           </div>
           <div className="flex gap-2 mb-2" style={{ flexWrap: "wrap" }}>

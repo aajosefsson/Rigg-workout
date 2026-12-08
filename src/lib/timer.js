@@ -3,8 +3,6 @@
 // Time is always worked out from the clock, never counted tick by tick, so a locked or throttled phone shows the right time on return.
 
 export const COUNTDOWNS = [30, 60, 90, 120, 180, 300]; // seconds offered in the picker
-export const RESTS = [0, 45, 60, 90, 120, 180]; // seconds of automatic rest after a set (0 = off)
-export const DEFAULT_REST = 90;
 
 export const startTimer = (kind, seconds, now, label = "") => ({
   kind,

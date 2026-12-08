@@ -4,6 +4,7 @@ import { db } from "../firebase";
 import { ResultInputs } from "./ResultInputs";
 import { saveKeys, describeFields } from "../lib/resultFields";
 import { BLOCK_COLORS } from "../lib/constants";
+import { Icon } from "./Icon";
 
 // Keys not in the block's current setup are kept untouched (logged under an earlier setup)
 const keepOthers = (block, results) => {
@@ -70,7 +71,7 @@ export function SessionLogger({ workout, clientName, dateLabel, onClose }) {
           <h2 className="cp-name" style={{ fontSize: "1.8rem" }}>Log session</h2>
           <p className="muted small">{[clientName, dateLabel, workout.title].filter(Boolean).join(" · ")}</p>
         </div>
-        <button className="btn btn-ghost btn-sm" onClick={close}>← Back to the plan</button>
+        <button className="btn btn-ghost btn-sm" onClick={close}><Icon name="caretLeft" /> Back to the plan</button>
       </div>
 
       <div className="cs-bar">
@@ -101,7 +102,7 @@ export function SessionLogger({ workout, clientName, dateLabel, onClose }) {
                 title={hasVals(b) ? "Results are filled in, so the block counts as done" : ""}
                 onClick={() => toggleFlag(b)}
               >
-                {done ? "✓ Block done" : "Block done"}
+                {done ? <><Icon name="check" /> Block done</> : "Block done"}
               </button>
             </div>
             {lines.length > 1 && <p className="cs-note" style={{ whiteSpace: "pre-wrap" }}>{lines.slice(1).join("\n").trim()}</p>}

@@ -12,6 +12,16 @@ export const SET_SHORT = {
 };
 export const blockSets = (block) =>
   Math.max(1, Math.min(10, Number(block?.sets) || 1));
+// Rest after each set, in seconds: the coach's choice per block (0 = no automatic rest timer), 90 when nothing is chosen
+export const REST_CHOICES = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
+export const DEFAULT_REST = 90;
+export const restOf = (block) => {
+  const v = block?.restSeconds;
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 600 ? Math.round(v) : DEFAULT_REST;
+};
+// Only blocks where the coach chose a rest carry the field, so older blocks stay exactly as they were
+export const restField = (block) =>
+  typeof block?.restSeconds === "number" ? { restSeconds: restOf(block) } : {};
 export const exercisesOf = (block) =>
   Array.isArray(block?.exercises)
     ? block.exercises

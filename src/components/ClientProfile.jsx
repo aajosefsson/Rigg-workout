@@ -6,6 +6,7 @@ import { ClientConsultation } from "./ClientConsultation";
 import { ClientGoals } from "./ClientGoals";
 import { ClientMeasurements } from "./ClientMeasurements";
 import { ClientNotes } from "./ClientNotes";
+import { Icon } from "./Icon";
 
 // The menu entries. `ready: false` ones are not shown until they are built.
 const SECTIONS = [
@@ -27,7 +28,7 @@ export function ClientProfile({ client, profile, authUser, coachName, allClients
 
   return (
     <div className="page" style={{ position: "relative", zIndex: 1, maxWidth: "1500px" }}>
-      <button className="btn btn-ghost btn-sm mb-3" onClick={onBack}>← All clients</button>
+      <button className="btn btn-ghost btn-sm mb-3" onClick={onBack}><Icon name="caretLeft" /> All clients</button>
       <div className="cp-head">
         <div>
           <h1 className="cp-name">{client.name}</h1>

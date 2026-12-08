@@ -1,5 +1,5 @@
 import { addDays, getMondayOfWeek, DAYS } from "./dates";
-import { blockSets, exercisesOf } from "./resultFields";
+import { blockSets, exercisesOf, restField } from "./resultFields";
 
 // ─── Programs ───────────────────────────────────────────────────────────────────
 // A program is a saved set of sessions, each placed on a week (1-based) and a weekday (0 = Mon).
@@ -63,6 +63,7 @@ export const cleanSession = (s) => ({
     description: String(b.description || "").trim(),
     variables: b.variables || [],
     sets: blockSets(b),
+    ...restField(b),
     exercises: exercisesOf(b),
   })),
 });

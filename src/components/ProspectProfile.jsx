@@ -3,6 +3,7 @@ import { doc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 import { ConsultationForm } from "./ConsultationForm";
 import { PROSPECT_STATUS, cleanProspect } from "../lib/consultation";
+import { Icon } from "./Icon";
 
 // A person who is not a client yet: contact details, the consultation, and a shortcut to invite them
 export function ProspectProfile({ prospect, profile, authUser, onBack, onInvite, onChanged }) {
@@ -47,7 +48,7 @@ export function ProspectProfile({ prospect, profile, authUser, onBack, onInvite,
 
   return (
     <div className="page" style={{ position: "relative", zIndex: 1, maxWidth: "900px" }}>
-      <button className="btn btn-ghost btn-sm mb-3" onClick={onBack}>← All clients</button>
+      <button className="btn btn-ghost btn-sm mb-3" onClick={onBack}><Icon name="caretLeft" /> All clients</button>
       <div className="cp-head">
         <div>
           <h1 className="cp-name">{prospect.name}</h1>

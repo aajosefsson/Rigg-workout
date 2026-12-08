@@ -16,6 +16,7 @@ import { ResultsTable } from "../components/ResultsTable";
 import { ClassProgress } from "../components/ClassProgress";
 import { ExerciseVideos } from "../components/ExerciseVideos";
 import { useExerciseLibrary } from "../hooks/useExerciseLibrary";
+import { Icon } from "../components/Icon";
 
 // ─── MEMBER VIEW ───────────────────────────────────────────────────────────────
 export function MemberView({ allWorkouts, periods, getSessionMembers, memberRoster }) {
@@ -233,7 +234,7 @@ export function MemberView({ allWorkouts, periods, getSessionMembers, memberRost
             className="wod-nav-btn"
             onClick={() => goToWeek(weekOffset - 1)}
           >
-            ← Week
+            <Icon name="caretLeft" /> Week
           </button>
           <span
             style={{ fontSize: "0.82rem", color: "#8a7a6a", fontWeight: 600 }}
@@ -253,7 +254,7 @@ export function MemberView({ allWorkouts, periods, getSessionMembers, memberRost
             className="wod-nav-btn"
             onClick={() => goToWeek(weekOffset + 1)}
           >
-            Week →
+            Week <Icon name="caretRight" />
           </button>
         </div>
         <div
@@ -490,7 +491,7 @@ export function MemberView({ allWorkouts, periods, getSessionMembers, memberRost
                           justifyContent: "space-between",
                         }}
                       >
-                        <span>✓ Results logged for Block {block.name}</span>
+                        <span><Icon name="check" /> Results logged for Block {block.name}</span>
                         <span style={{ color: "#8a7a6a", fontWeight: 500 }}>
                           Edit
                         </span>
@@ -542,7 +543,7 @@ export function MemberView({ allWorkouts, periods, getSessionMembers, memberRost
                           style={{ justifyContent: "center" }}
                           onClick={() => handleBlockDone(bi)}
                         >
-                          ✓ Done —{" "}
+                          <Icon name="check" /> Done —{" "}
                           {bi < wod.blocks.length - 1
                             ? `Next: Block ${wod.blocks[bi + 1].name}`
                             : "Finish"}
@@ -575,7 +576,7 @@ export function MemberView({ allWorkouts, periods, getSessionMembers, memberRost
               }}
             >
               <div style={{ color: "#7dde7d", fontWeight: 600 }}>
-                ✓ All results saved — great work, {memberName}!
+                <Icon name="check" /> All results saved — great work, {memberName}!
               </div>
             </div>
           )}
@@ -709,8 +710,9 @@ export function MemberView({ allWorkouts, periods, getSessionMembers, memberRost
                 year: m.month === 0 ? m.year - 1 : m.year,
               }))
             }
+            aria-label="Previous month"
           >
-            ←
+            <Icon name="caretLeft" />
           </button>
           <h4
             style={{
@@ -730,8 +732,9 @@ export function MemberView({ allWorkouts, periods, getSessionMembers, memberRost
                 year: m.month === 11 ? m.year + 1 : m.year,
               }))
             }
+            aria-label="Next month"
           >
-            →
+            <Icon name="caretRight" />
           </button>
         </div>
         <div className="cal-grid mb-2">

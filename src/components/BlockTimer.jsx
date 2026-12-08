@@ -1,11 +1,12 @@
 import { useState } from "react";
 import "../timer.css";
-import { COUNTDOWNS, RESTS, formatClock, isFinished, secondsLabel, shownMs } from "../lib/timer";
+import { COUNTDOWNS, formatClock, isFinished, secondsLabel, shownMs } from "../lib/timer";
+import { Icon } from "./Icon";
 
 // The timer strip above a block's inputs: stopwatch, countdown and the automatic rest after a set.
 // `timer` comes from useTimer (the parent starts the rest timer when a set is marked Done).
-// `rest` / `setRest` is the rest length in seconds (0 = off), kept per device by the parent.
-export function BlockTimer({ timer, rest, setRest }) {
+// `rest` is the coach's rest length after a set, in seconds (0 = off); it is only shown here.
+export function BlockTimer({ timer, rest }) {
   const { t, now, start, pause, resume, add, reset } = timer;
   const [open, setOpen] = useState(false);
   const finished = isFinished(t, now);
@@ -14,7 +15,7 @@ export function BlockTimer({ timer, rest, setRest }) {
   if (!t && !open)
     return (
       <button type="button" className="btn btn-ghost btn-xs bt-open" onClick={() => setOpen(true)}>
-        ⏱ Timer
+        <Icon name="timer" /> Timer
       </button>
     );
 
@@ -51,7 +52,7 @@ export function BlockTimer({ timer, rest, setRest }) {
         <>
           <div className="bt-buttons">
             <button type="button" className="btn btn-primary btn-sm" onClick={() => start("stopwatch", 0, "")}>
-              ▶ Stopwatch
+              <Icon name="play" /> Stopwatch
             </button>
             <select
               className="bt-select"
@@ -67,19 +68,12 @@ export function BlockTimer({ timer, rest, setRest }) {
               ))}
             </select>
             <button type="button" className="btn btn-ghost btn-xs" onClick={() => setOpen(false)} aria-label="Hide timer">
-              ✕
+              <Icon name="x" />
             </button>
           </div>
-          <label className="bt-rest">
-            <span>Rest after a set</span>
-            <select value={rest} onChange={(e) => setRest(Number(e.target.value))} aria-label="Rest after a set">
-              {RESTS.map((s) => (
-                <option key={s} value={s}>
-                  {s ? secondsLabel(s) : "Off"}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="bt-rest">
+            {rest > 0 ? `Rest after each set: ${secondsLabel(rest)}` : "No automatic rest timer for this block"}
+          </div>
         </>
       )}
     </div>

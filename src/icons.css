@@ -1,0 +1,3 @@
+  .ic { display: inline-block; vertical-align: -0.2em; flex-shrink: 0; }
+  button .ic:first-child:not(:last-child) { margin-right: 0.35em; }
+  button .ic:last-child:not(:first-child) { margin-left: 0.35em; }

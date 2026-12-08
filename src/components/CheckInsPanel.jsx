@@ -24,6 +24,7 @@ import {
   isSent,
   newQuestionId,
 } from "../lib/checkins";
+import { Icon } from "./Icon";
 
 const TONE = {
   red: ["rgba(255,140,120,0.15)", "#ffb3a6"],
@@ -69,9 +70,9 @@ function QuestionsEditor({ value, onChange }) {
             onChange={(e) => set(i, e.target.value)}
             style={{ flex: 1 }}
           />
-          <button type="button" className="btn btn-ghost btn-xs" aria-label="Move up" onClick={() => move(i, -1)}>↑</button>
-          <button type="button" className="btn btn-ghost btn-xs" aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
-          <button type="button" className="btn btn-danger btn-xs" aria-label="Remove question" onClick={() => onChange(value.filter((_, j) => j !== i))}>✕</button>
+          <button type="button" className="btn btn-ghost btn-xs" aria-label="Move up" onClick={() => move(i, -1)}><Icon name="arrowUp" /></button>
+          <button type="button" className="btn btn-ghost btn-xs" aria-label="Move down" onClick={() => move(i, 1)}><Icon name="arrowDown" /></button>
+          <button type="button" className="btn btn-danger btn-xs" aria-label="Remove question" onClick={() => onChange(value.filter((_, j) => j !== i))}><Icon name="x" /></button>
         </div>
       ))}
       {value.length < MAX_QUESTIONS && (

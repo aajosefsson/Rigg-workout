@@ -1,5 +1,6 @@
 import { RESULT_VARS } from "../lib/constants";
-import { PER_SET_ORDER, blockSets, describeFields } from "../lib/resultFields";
+import { PER_SET_ORDER, REST_CHOICES, blockSets, describeFields, restOf } from "../lib/resultFields";
+import { Icon } from "./Icon";
 
 
 // Coach side: which fields to ask for, per set and/or per exercise
@@ -57,6 +58,21 @@ export function ResultFieldsEditor({ block, onChange, hasResults }) {
                 </option>
               ))}
             </select>
+            <span className="muted small" style={{ marginLeft: "8px" }}>
+              Rest after each set:
+            </span>
+            <select
+              aria-label="Rest after each set"
+              value={restOf(block)}
+              onChange={(e) => onChange({ restSeconds: Number(e.target.value) })}
+              style={{ width: "auto", padding: "4px 8px" }}
+            >
+              {REST_CHOICES.map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? "Off" : n >= 60 && n % 60 === 0 ? `${n / 60} min` : `${n} s`}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="mt-3">
             <div className="muted small" style={{ marginBottom: "6px" }}>
@@ -94,7 +110,7 @@ export function ResultFieldsEditor({ block, onChange, hasResults }) {
                     onChange({ exercises: exercises.filter((_, j) => j !== i) })
                   }
                 >
-                  ✕
+                  <Icon name="x" />
                 </button>
               </div>
             ))}

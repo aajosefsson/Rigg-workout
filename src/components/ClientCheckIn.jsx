@@ -3,6 +3,7 @@ import { collection, doc, onSnapshot, query, serverTimestamp, updateDoc, where }
 import { db } from "../firebase";
 import { formatDate } from "../lib/dates";
 import { MAX_ANSWER, answeredForClient, cleanAnswers, isReplied, openForClient } from "../lib/checkins";
+import { Icon } from "./Icon";
 
 function Form({ c }) {
   const [vals, setVals] = useState(c.answers || {});
@@ -34,7 +35,7 @@ function Form({ c }) {
       ))}
       {err && <div role="alert" style={{ color: "#ff7070", fontSize: "0.85rem" }} className="mb-2">{err}</div>}
       <button type="button" className="btn btn-primary" disabled={busy || saved || Object.keys(filled).length === 0} onClick={submit}>
-        {saved ? "Sent ✓" : busy ? "Sending…" : "Send to coach"}
+        {saved ? <>Sent <Icon name="check" /></> : busy ? "Sending…" : "Send to coach"}
       </button>
     </div>
   );

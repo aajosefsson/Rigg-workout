@@ -27,6 +27,7 @@ import { ClientCheckIn } from "../components/ClientCheckIn";
 import { ExerciseVideos } from "../components/ExerciseVideos";
 import { useExerciseLibrary } from "../hooks/useExerciseLibrary";
 import { entriesFromWorkouts } from "../lib/progress";
+import { Icon } from "../components/Icon";
 
 // ─── MY PLAN (a client's own sessions and results) ─────────────────────────────
 export function MyPlanView({ profile, authUser, org }) {
@@ -198,7 +199,7 @@ export function MyPlanView({ profile, authUser, org }) {
         </div>
         <span className="muted small">
           {w.blocks.length > 0 && w.blocks.every((b) => w.doneBlocks?.[b.name])
-            ? "✓ logged"
+            ? <><Icon name="check" /> logged</>
             : `${w.blocks.length} block${w.blocks.length !== 1 ? "s" : ""}`}
         </span>
       </div>
@@ -265,7 +266,7 @@ export function MyPlanView({ profile, authUser, org }) {
             className="wod-nav-btn"
             onClick={() => setWeekStart(addDays(weekStart, -7))}
           >
-            ← Week
+            <Icon name="caretLeft" /> Week
           </button>
           <span
             style={{ fontSize: "0.82rem", color: "#8a7a6a", fontWeight: 600 }}
@@ -277,7 +278,7 @@ export function MyPlanView({ profile, authUser, org }) {
             className="wod-nav-btn"
             onClick={() => setWeekStart(addDays(weekStart, 7))}
           >
-            Week →
+            Week <Icon name="caretRight" />
           </button>
         </div>
         <div
@@ -462,7 +463,7 @@ export function MyPlanView({ profile, authUser, org }) {
                         justifyContent: "space-between",
                       }}
                     >
-                      <span>✓ Results logged for Block {block.name}</span>
+                      <span><Icon name="check" /> Results logged for Block {block.name}</span>
                       <span style={{ color: "#8a7a6a", fontWeight: 500 }}>
                         Edit
                       </span>
@@ -509,7 +510,7 @@ export function MyPlanView({ profile, authUser, org }) {
                       >
                         {savingKey === key
                           ? "Saving…"
-                          : `✓ Done — ${!last ? `Next: Block ${wod.blocks[bi + 1].name}` : "Finish"}`}
+                          : <><Icon name="check" /> Done — {!last ? `Next: Block ${wod.blocks[bi + 1].name}` : "Finish"}</>}
                       </button>
                     </div>
                   ) : (
@@ -538,7 +539,7 @@ export function MyPlanView({ profile, authUser, org }) {
               }}
             >
               <div style={{ color: "#7dde7d", fontWeight: 600 }}>
-                ✓ All results saved — great work, {profile.name}!
+                <Icon name="check" /> All results saved — great work, {profile.name}!
               </div>
             </div>
           )}

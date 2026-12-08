@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { embedUrl } from "../lib/exercises";
+import { Icon } from "./Icon";
 
 // A row of "▶ Exercise" buttons under a block, only for exercises that have a video.
 // The video opens when tapped, so nothing is loaded until the client asks for it.
@@ -28,7 +29,7 @@ export function ExerciseVideos({ exercises, videoFor }) {
             className="btn btn-ghost btn-xs"
             onClick={() => setOpen(x)}
           >
-            ▶ {x.name}
+            <Icon name="play" /> {x.name}
           </button>
         ))}
       </div>
