@@ -79,7 +79,7 @@ export function ExerciseLibraryAdmin({ library, orgId }) {
     <div>
       <h3 style={{ fontSize: "1.1rem" }}>Exercise library</h3>
       <p className="muted small mb-4">
-        A video per exercise name. Clients see a ▶ button wherever the exercise is listed in a block
+        A video per exercise name. Clients see a play button wherever the exercise is listed in a block
         ("Log each exercise separately"). Share each Drive video as "Anyone with the link".
       </p>
       {error && <p className="small mb-3" style={{ color: "#ff7070" }}>Could not load the library.</p>}

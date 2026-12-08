@@ -4,6 +4,7 @@ import {
   sendPasswordResetEmail,
 } from "firebase/auth";
 import { auth } from "../firebase";
+import { Icon } from "../components/Icon";
 
 // ─── LOGIN ─────────────────────────────────────────────────────────────────────
 export function LoginView({ onRegister }) {
@@ -63,7 +64,7 @@ export function LoginView({ onRegister }) {
     <div className="login-wrap" style={{ position: "relative", zIndex: 1 }}>
       <form className="login-card" onSubmit={submit}>
         <div className="text-center mb-4">
-          <div style={{ fontSize: "2.5rem", marginBottom: "8px" }}>⚡</div>
+          <div style={{ marginBottom: "8px" }}><Icon name="lightning" size="2.5rem" weight="fill" style={{ color: "#FF6B1A" }} /></div>
           <h2 style={{ fontSize: "1.8rem", color: "#FF6B1A" }}>SIGN IN</h2>
           <p className="muted small mt-1">Admins, coaches and members</p>
         </div>
@@ -113,7 +114,7 @@ export function LoginView({ onRegister }) {
             opacity: busy ? 0.6 : 1,
           }}
         >
-          {busy ? "Signing in…" : "Sign In →"}
+          {busy ? "Signing in…" : <>Sign In <Icon name="arrowRight" /></>}
         </button>
         <div
           className="text-center mt-3 flex gap-2"

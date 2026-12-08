@@ -16,6 +16,7 @@ import {
   rowName,
 } from "../lib/dashboard";
 import "../dashboard.css";
+import { Icon } from "../components/Icon";
 
 const TONE = {
   "no-plan": "dash-red",
@@ -227,7 +228,7 @@ function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient }) {
             <div className="dash-card-head">
               <h2>Needs attention</h2>
               {data.attention.length > 0 && <span className="dash-badge">{data.attention.length}</span>}
-              <button type="button" className="dash-link" onClick={() => goAll("attention")}>See all clients →</button>
+              <button type="button" className="dash-link" onClick={() => goAll("attention")}>See all clients <Icon name="arrowRight" /></button>
             </div>
             {attn.length === 0 ? (
               <p className="dash-empty">Nothing needs your attention right now.</p>
@@ -251,7 +252,7 @@ function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient }) {
             <div className="dash-card-head">
               <h2>New results</h2>
               <button type="button" className="dash-link" onClick={() => goAll("all")}>
-                {data.results.length > 5 ? `See all ${data.results.length} →` : "All clients →"}
+                {data.results.length > 5 ? <>See all {data.results.length} <Icon name="arrowRight" /></> : <>All clients <Icon name="arrowRight" /></>}
               </button>
             </div>
             {data.results.length === 0 ? (
@@ -303,7 +304,7 @@ function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient }) {
             <div className="dash-card-head">
               <h2>Check-ins</h2>
               {data.checkIns.attention > 0 && <span className="dash-badge">{data.checkIns.attention}</span>}
-              <button type="button" className="dash-link" onClick={goCheckIns}>See all →</button>
+              <button type="button" className="dash-link" onClick={goCheckIns}>See all <Icon name="arrowRight" /></button>
             </div>
             <button type="button" className="dash-btn dash-btn-primary" style={{ marginBottom: 10 }} onClick={onPlan}>+ Plan check-ins</button>
             {data.checkIns.attention === 0 ? (

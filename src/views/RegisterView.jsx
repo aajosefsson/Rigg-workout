@@ -3,6 +3,7 @@ import { doc, getDoc, writeBatch, serverTimestamp } from "firebase/firestore";
 import { createUserWithEmailAndPassword, deleteUser } from "firebase/auth";
 import { db, auth } from "../firebase";
 import { roleLabel, normCode } from "../lib/invites";
+import { Icon } from "../components/Icon";
 
 // ─── REGISTER (via invite) ─────────────────────────────────────────────────────
 export function RegisterView({
@@ -173,7 +174,7 @@ export function RegisterView({
     return shell(
       <div className="login-card">
         <div className="text-center mb-4">
-          <div style={{ fontSize: "2.5rem", marginBottom: "8px" }}>⚡</div>
+          <div style={{ marginBottom: "8px" }}><Icon name="lightning" size="2.5rem" weight="fill" style={{ color: "#FF6B1A" }} /></div>
           <h2 style={{ fontSize: "1.8rem", color: "#FF6B1A" }}>
             JOIN WITH AN INVITE
           </h2>
@@ -206,7 +207,7 @@ export function RegisterView({
           }}
           onClick={() => checkCode(code)}
         >
-          {checking ? "Checking…" : "Continue →"}
+          {checking ? "Checking…" : <>Continue <Icon name="arrowRight" /></>}
         </button>
         <div className="text-center mt-3">
           <button className="btn btn-ghost btn-xs" onClick={onBackToLogin}>
@@ -220,7 +221,7 @@ export function RegisterView({
   return shell(
     <form className="login-card" onSubmit={submit}>
       <div className="text-center mb-4">
-        <div style={{ fontSize: "2.5rem", marginBottom: "8px" }}>⚡</div>
+        <div style={{ marginBottom: "8px" }}><Icon name="lightning" size="2.5rem" weight="fill" style={{ color: "#FF6B1A" }} /></div>
         <h2 style={{ fontSize: "1.8rem", color: "#FF6B1A" }}>
           JOIN {String(invite.orgName || "").toUpperCase()}
         </h2>
@@ -291,7 +292,7 @@ export function RegisterView({
         className="btn btn-primary w-full mt-4"
         style={{ justifyContent: "center", padding: "12px" }}
       >
-        Create account →
+        Create account <Icon name="arrowRight" />
       </button>
     </form>,
   );

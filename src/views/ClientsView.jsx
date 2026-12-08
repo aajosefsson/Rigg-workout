@@ -25,6 +25,7 @@ import {
   inviteMailto,
 } from "../lib/invites";
 import { SectionTitle } from "../components/SectionTitle";
+import { Icon } from "../components/Icon";
 
 // ─── CLIENTS (people, invites and private plans) ───────────────────────────────
 export function ClientsView({ profile, authUser, org, initialClientId = null }) {
@@ -931,7 +932,7 @@ export function ClientsView({ profile, authUser, org, initialClientId = null }) 
                       className="btn btn-primary btn-sm"
                       onClick={() => setOpenClientId(c.id)}
                     >
-                      Open plan →
+                      Open plan <Icon name="arrowRight" />
                     </button>
                     {myRole === "admin" && deactivateControls(c, "")}
                   </div>
