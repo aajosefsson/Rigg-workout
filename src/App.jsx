@@ -7,6 +7,7 @@ import { migrateLegacyResults } from "./lib/legacyMigration";
 import { useAuthProfile } from "./hooks/useAuthProfile";
 import { usePlanning } from "./hooks/usePlanning";
 import { GrainBg } from "./components/GrainBg";
+import { Logo } from "./components/Logo";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { NoAccess } from "./components/NoAccess";
 import { AccountNotice } from "./components/AccountNotice";
@@ -183,7 +184,7 @@ export default function App() {
       <div className="app-root">
         <GrainBg />
         <nav className="nav">
-          <div className="nav-logo">BETTER PERFORMANCE</div>
+          <div className="nav-logo"><Logo /></div>
           <div className="nav-tabs">
             {tabs.map((t) => (
               <button

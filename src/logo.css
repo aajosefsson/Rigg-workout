@@ -1,0 +1,5 @@
+  .brand { display: inline-flex; align-items: center; gap: 0.45em; line-height: 1; }
+  .brand-mark { height: 1.15em; width: auto; display: block; flex-shrink: 0; }
+  .brand-stack { flex-direction: column; gap: 14px; }
+  .brand-stack .brand-mark { height: 68px; }
+  .brand-stack .brand-word { font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 1.15rem; letter-spacing: 0.16em; color: #FF6B1A; }

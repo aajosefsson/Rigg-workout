@@ -6,6 +6,7 @@ import { IMAGE_SLOT, buildHandout, columnsFor } from "../lib/handout";
 import { exerciseNames } from "../lib/exerciseImages";
 import { useExerciseImages } from "../hooks/useExerciseImages";
 import { BlocksEditor } from "./BlocksEditor";
+import { Logo } from "./Logo";
 import { ExerciseImagePicker } from "./ExerciseImagePicker";
 
 const ImageIcon = () => (
@@ -103,7 +104,7 @@ function Paper({ data, theme, opts, zoom, dateLabel, imageFor }) {
     <div className="ho-paper" data-theme={theme} style={{ "--ho-zoom": zoom }}>
       <div className="ho-bar">
         <div className="ho-brand">
-          BETTER PERFORMANCE
+          <Logo />
         </div>
         <div className="ho-title">{data.title || "Pass"}{dateLabel && <small>{dateLabel}</small>}</div>
       </div>

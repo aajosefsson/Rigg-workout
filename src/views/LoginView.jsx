@@ -5,6 +5,7 @@ import {
 } from "firebase/auth";
 import { auth } from "../firebase";
 import { Icon } from "../components/Icon";
+import { Logo } from "../components/Logo";
 
 // ─── LOGIN ─────────────────────────────────────────────────────────────────────
 export function LoginView({ onRegister }) {
@@ -64,7 +65,7 @@ export function LoginView({ onRegister }) {
     <div className="login-wrap" style={{ position: "relative", zIndex: 1 }}>
       <form className="login-card" onSubmit={submit}>
         <div className="text-center mb-4">
-          <div style={{ marginBottom: "8px" }}><Icon name="lightning" size="2.5rem" weight="fill" style={{ color: "#FF6B1A" }} /></div>
+          <div style={{ marginBottom: "18px" }}><Logo stacked /></div>
           <h2 style={{ fontSize: "1.8rem", color: "#FF6B1A" }}>SIGN IN</h2>
           <p className="muted small mt-1">Admins, coaches and members</p>
         </div>

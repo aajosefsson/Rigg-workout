@@ -4,6 +4,7 @@ import { createUserWithEmailAndPassword, deleteUser } from "firebase/auth";
 import { db, auth } from "../firebase";
 import { roleLabel, normCode } from "../lib/invites";
 import { Icon } from "../components/Icon";
+import { Logo } from "../components/Logo";
 
 // ─── REGISTER (via invite) ─────────────────────────────────────────────────────
 export function RegisterView({
@@ -174,7 +175,7 @@ export function RegisterView({
     return shell(
       <div className="login-card">
         <div className="text-center mb-4">
-          <div style={{ marginBottom: "8px" }}><Icon name="lightning" size="2.5rem" weight="fill" style={{ color: "#FF6B1A" }} /></div>
+          <div style={{ marginBottom: "18px" }}><Logo stacked /></div>
           <h2 style={{ fontSize: "1.8rem", color: "#FF6B1A" }}>
             JOIN WITH AN INVITE
           </h2>
@@ -221,7 +222,7 @@ export function RegisterView({
   return shell(
     <form className="login-card" onSubmit={submit}>
       <div className="text-center mb-4">
-        <div style={{ marginBottom: "8px" }}><Icon name="lightning" size="2.5rem" weight="fill" style={{ color: "#FF6B1A" }} /></div>
+        <div style={{ marginBottom: "18px" }}><Logo stacked /></div>
         <h2 style={{ fontSize: "1.8rem", color: "#FF6B1A" }}>
           JOIN {String(invite.orgName || "").toUpperCase()}
         </h2>
