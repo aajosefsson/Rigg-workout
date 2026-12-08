@@ -9,6 +9,8 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { db } from "../firebase";
+import "../reply.css";
+import { isUnread, replyOf, unreadReplies, withSeen } from "../lib/replies";
 import { BLOCK_COLORS } from "../lib/constants";
 import {
   DAYS,
@@ -59,6 +61,14 @@ export function MyPlanView({ profile, authUser, org }) {
     );
     return unsub;
   }, [uid]);
+
+  const unread = unreadReplies(workouts);
+  // "Got it": remember that this reply has been read (the coach's reply itself stays on the session)
+  const markRead = (item) =>
+    updateDoc(doc(db, "clientWorkouts", item.workout.id), {
+      repliesSeen: withSeen(item.workout, item.block),
+      updatedAt: serverTimestamp(),
+    }).catch(() => {});
 
   const created = (w) => (w.createdAt?.toMillis ? w.createdAt.toMillis() : 0);
   const wodsForDate = (date) =>
@@ -259,6 +269,26 @@ export function MyPlanView({ profile, authUser, org }) {
 
       <ClientCheckIn uid={uid} />
 
+      {unread.length > 0 && (
+        <section className="card mb-4" aria-label="Replies from your coach" style={{ border: "1px solid rgba(255,107,26,0.35)" }}>
+          <h4 style={{ fontFamily: "'Barlow Condensed',sans-serif", fontSize: "1.05rem", letterSpacing: "0.06em", color: "#FF6B1A", marginBottom: "8px" }}>
+            YOUR COACH REPLIED
+          </h4>
+          {unread.map((u) => (
+            <div key={`${u.workout.id}_${u.block}`} style={{ padding: "10px 0", borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+              <div className="muted small">
+                {u.workout.title || "Session"} · {formatDate(u.workout.date)} · Block {u.block}
+              </div>
+              {u.comment && <div className="muted small" style={{ fontStyle: "italic", margin: "4px 0" }}>You wrote: “{u.comment}”</div>}
+              <p style={{ margin: "4px 0 8px", lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{u.reply.text}</p>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => markRead(u)}>
+                <Icon name="check" /> Got it
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+
       {/* Week navigation + day strip */}
       <div style={{ marginBottom: "16px" }}>
         <div className="flex-between mb-2">
@@ -441,6 +471,18 @@ export function MyPlanView({ profile, authUser, org }) {
                   exercises={exercisesOf(block)}
                   videoFor={library.videoFor}
                 />
+
+                {replyOf(wod, block.name) && (
+                  <div className="rb" style={{ marginLeft: "40px" }}>
+                    <div className="rb-reply">
+                      <div className="rb-label">
+                        Reply from your coach
+                        {isUnread(wod, block.name) && <span className="rb-new">NEW</span>}
+                      </div>
+                      <p className="rb-text">{replyOf(wod, block.name).text}</p>
+                    </div>
+                  </div>
+                )}
 
                 <div style={{ marginLeft: "40px", marginTop: "12px" }}>
                   {saved && !open ? (

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
+import { ReplyBox } from "../components/ReplyBox";
+import { withReply } from "../lib/replies";
 import { formatDate, todayStr } from "../lib/dates";
 import { buildCheckIns } from "../lib/checkins";
 import { StatusChip } from "../components/CheckInsPanel";
@@ -84,6 +86,13 @@ export function DashboardView({ profile, authUser, onOpenClient }) {
     };
   }, [orgId, uid, isAdmin]);
 
+  // Reply to a client's comment straight from the dashboard (an empty text removes the reply)
+  const onReply = (c, text) =>
+    updateDoc(doc(db, "clientWorkouts", c.workout.id), {
+      replies: withReply(c.workout.replies, c.block, text, profile.name || authUser.email, new Date().toISOString()),
+      updatedAt: serverTimestamp(),
+    });
+
   const coaches = (people || []).filter((p) => p.role === "coach" || p.role === "admin");
   const clients = (people || [])
     .filter((p) => p.role === "member" && p.active !== false)
@@ -112,6 +121,7 @@ export function DashboardView({ profile, authUser, onOpenClient }) {
       coachFilter={coachFilter}
       setCoachFilter={setCoachFilter}
       onOpenClient={onOpenClient}
+      onReply={onReply}
     />
     </>
   );
@@ -130,6 +140,7 @@ export function Dashboard({
   coachFilter,
   setCoachFilter,
   onOpenClient,
+  onReply,
   onPlanCheckIns,
 }) {
   const counts = filterCounts(data.rows);
@@ -188,7 +199,7 @@ export function Dashboard({
           <p className="muted">No clients yet. Invite a client under Clients and they will show up here.</p>
         </div>
       ) : tab === "today" ? (
-        <TodayTab data={data} today={today} goAll={goAll} goCheckIns={() => setTab("checkins")} onPlan={onPlanCheckIns} onOpenClient={onOpenClient} />
+        <TodayTab data={data} today={today} goAll={goAll} goCheckIns={() => setTab("checkins")} onPlan={onPlanCheckIns} onOpenClient={onOpenClient} onReply={onReply} />
       ) : tab === "checkins" ? (
         <CheckInsTab ci={data.checkIns} onPlan={onPlanCheckIns} onOpenClient={onOpenClient} />
       ) : (
@@ -198,7 +209,7 @@ export function Dashboard({
   );
 }
 
-function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient }) {
+function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient, onReply }) {
   const { stats } = data;
   const tiles = [
     { label: "New results", value: stats.newResults, sub: "last 7 days", color: "#FF9A4D", to: "all" },
@@ -339,10 +350,13 @@ function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient }) {
             {data.comments.length === 0 ? (
               <p className="dash-empty">No client comments in the last 7 days.</p>
             ) : (
-              data.comments.slice(0, 3).map((c, i) => (
-                <div key={i} style={{ padding: "8px 0", borderTop: i ? "1px solid #3f2c1f" : "none" }}>
-                  <div className="dash-sub"><strong style={{ color: "#f0ebe3" }}>{c.name}</strong> · {dayLabel(c.date, today).toLowerCase()}</div>
+              data.comments.slice(0, 5).map((c, i) => (
+                <div key={`${c.workout.id}_${c.block}`} style={{ padding: "8px 0", borderTop: i ? "1px solid #3f2c1f" : "none" }}>
+                  <div className="dash-sub">
+                    <strong style={{ color: "#f0ebe3" }}>{c.name}</strong> · {dayLabel(c.date, today).toLowerCase()} · Block {c.block}
+                  </div>
                   <div className="dash-quote">{c.text}</div>
+                  <ReplyBox compact reply={c.reply} onSave={(t) => onReply(c, t)} />
                 </div>
               ))
             )}

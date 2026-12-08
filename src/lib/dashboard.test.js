@@ -75,4 +75,13 @@ describe("dashboard", () => {
     expect(filterRows(d.rows, "comments").map((r) => r.client.name)).toEqual(["Sofia"]);
     expect(filterCounts(d.rows)).toEqual({ attention: 2, all: 3, ending: 1, comments: 1, noactivity: 0 });
   });
+  it("stops flagging a comment once the coach has replied, and lists unanswered ones first", () => {
+    const answered = { ...w("1", "a", "2026-11-27", done("sore knee")), replies: { A: { text: "Rest it", at: "t1", by: "Coach" } } };
+    const open = w("2", "b", "2026-11-26", done("too heavy"));
+    const d = buildDashboard({ today: TODAY, clients: [cl("a", "Anna"), cl("b", "Bo")], workouts: [answered, open] });
+    expect(d.comments.map((c) => c.name)).toEqual(["Bo", "Anna"]);
+    expect(d.comments[1].reply.text).toBe("Rest it");
+    const flags = Object.fromEntries(d.rows.map((r) => [r.client.id, r.flags.some((f) => f.type === "comment")]));
+    expect(flags).toEqual({ a: false, b: true });
+  });
 });

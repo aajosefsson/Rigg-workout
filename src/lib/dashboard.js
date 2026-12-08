@@ -1,4 +1,5 @@
 import { addDays, DAYS, MONTHS } from "./dates";
+import { commentsOf, replyOf } from "./replies";
 
 // ─── What the coach dashboard shows, worked out from clients and their sessions ──
 // Everything here is pure: give it the clients, their clientWorkouts and today's date.
@@ -67,8 +68,8 @@ export function buildDashboard({ clients, workouts, today, soon = SOON_DAYS }) {
     const missed = sorted.filter((w) => w.date < today && w.date >= missedFrom && !hasResults(w)).length;
     const daysSinceLog = last ? daysBetween(last.date, today) : null;
     const comments = logged
-      .filter((w) => w.date >= recentFrom && commentOf(w))
-      .map((w) => ({ workout: w, text: commentOf(w) }));
+      .filter((w) => w.date >= recentFrom)
+      .flatMap((w) => commentsOf(w).map((c) => ({ workout: w, block: c.block, text: c.text, reply: replyOf(w, c.block) })));
 
     const flags = [];
     if (plan === "none")
@@ -77,8 +78,10 @@ export function buildDashboard({ clients, workouts, today, soon = SOON_DAYS }) {
       flags.push({ type: "plan-ended", detail: `Plan ended ${niceDate(lastPlanned)}` });
     else if (plan === "ending")
       flags.push({ type: "plan-ending", detail: `Last planned session is ${niceDate(lastPlanned)}` });
-    if (comments.length)
-      flags.push({ type: "comment", detail: `"${clip(comments[comments.length - 1].text)}"` });
+    // a comment needs attention until the coach has replied to it
+    const unanswered = comments.filter((c) => !c.reply);
+    if (unanswered.length)
+      flags.push({ type: "comment", detail: `"${clip(unanswered[unanswered.length - 1].text)}"` });
     if (missed > 0 && (daysSinceLog === null || daysSinceLog >= QUIET_DAYS))
       flags.push({
         type: "no-activity",
@@ -117,8 +120,11 @@ export function buildDashboard({ clients, workouts, today, soon = SOON_DAYS }) {
     .sort((a, b) => (a.daysLeft ?? -9999) - (b.daysLeft ?? -9999) || a.name.localeCompare(b.name, "sv"));
 
   const comments = rows
-    .flatMap((r) => r.comments.map((c) => ({ clientId: r.client.id, name: name(r.client), date: c.workout.date, text: c.text })))
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .flatMap((r) =>
+      r.comments.map((c) => ({ clientId: r.client.id, name: name(r.client), date: c.workout.date, text: c.text, workout: c.workout, block: c.block, reply: c.reply })),
+    )
+    // unanswered first, then newest
+    .sort((a, b) => Number(!!a.reply) - Number(!!b.reply) || b.date.localeCompare(a.date));
 
   const stats = {
     newResults: results.length,

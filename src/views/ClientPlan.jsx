@@ -12,6 +12,8 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { db } from "../firebase";
+import { ReplyBox } from "../components/ReplyBox";
+import { commentsOf, replyOf, withReply } from "../lib/replies";
 import { BLOCK_COLORS, BLOCK_TEMPLATES, templatePatch } from "../lib/constants";
 import {
   MONTHS,
@@ -121,6 +123,15 @@ export function ClientPlan({
         (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0),
     ),
   );
+  // The coach's reply to the client's comment on a block (an empty text removes it)
+  const saveReply = async (wid, blockName, text) => {
+    const w = workouts.find((x) => x.id === wid);
+    if (!w) throw new Error("The session is gone");
+    await updateDoc(doc(db, "clientWorkouts", wid), {
+      replies: withReply(w.replies, blockName, text, profile?.name || authUser?.email, new Date().toISOString()),
+      updatedAt: serverTimestamp(),
+    });
+  };
   const prevLookup = editing
     ? makePrevLookup(workouts, editing.id, editing.date)
     : null;
@@ -915,6 +926,13 @@ export function ClientPlan({
                                 results={editing.results[block.name]}
                                 lookup={prevLookup}
                               />
+                              {editing.id && commentsOf(editing).some((c) => c.block === block.name) && (
+                                <ReplyBox
+                                  key={`${editing.id}_${block.name}_reply`}
+                                  reply={replyOf(workouts.find((x) => x.id === editing.id), block.name)}
+                                  onSave={(t) => saveReply(editing.id, block.name, t)}
+                                />
+                              )}
                             </div>
                           )}
                           {editing.id && (
