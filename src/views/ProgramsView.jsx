@@ -15,7 +15,7 @@ import { db } from "../firebase";
 import { SectionTitle } from "../components/SectionTitle";
 import { ProgramPlanner } from "../components/ProgramPlanner";
 import { AssignProgram } from "../components/AssignProgram";
-import { cleanSession, sortedSessions } from "../lib/programs";
+import { cleanSession, sortedSessions, trainingOnly } from "../lib/programs";
 
 // ─── PROGRAMS: saved sets of sessions that can be assigned to clients ──────────
 export function ProgramsView({ profile, authUser }) {
@@ -128,7 +128,7 @@ export function ProgramsView({ profile, authUser }) {
             <div>
               <div style={{ fontWeight: 700, fontSize: "1.05rem" }}>{p.name}</div>
               <div className="muted small">
-                {p.sessions.length} session{p.sessions.length !== 1 ? "s" : ""} · {weeksOf(p)} week{weeksOf(p) !== 1 ? "s" : ""}
+                {trainingOnly(p.sessions).length} session{trainingOnly(p.sessions).length !== 1 ? "s" : ""} · {weeksOf(p)} week{weeksOf(p) !== 1 ? "s" : ""}
                 {p.createdByName ? ` · by ${p.createdByName}` : ""}
               </div>
               {p.description && <p className="small mt-2" style={{ color: "#c8bfb0" }}>{p.description}</p>}

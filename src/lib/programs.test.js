@@ -6,6 +6,10 @@ import {
   cleanSession,
   sortedSessions,
   emptySession,
+  emptyRestSession,
+  isRest,
+  cleanRestNote,
+  trainingOnly,
 } from "./programs";
 
 const blk = { name: "A", description: "Squat 5x5", variables: ["Weight (kg)"] };
@@ -75,5 +79,36 @@ describe("programs", () => {
     const s = emptySession(3, 4);
     expect(s).toMatchObject({ week: 3, weekday: 4 });
     expect(s.blocks).toHaveLength(1);
+  });
+});
+
+describe("rest days", () => {
+  const rest = (week, weekday, note = "") => ({ ...emptyRestSession(week, weekday), id: `r${week}${weekday}`, restNote: note });
+  const program = (sessions) => ({ name: "P", sessions });
+  it("makes a rest day with a note and no blocks", () => {
+    const r = emptyRestSession(2, 3);
+    expect(isRest(r)).toBe(true);
+    expect(r.blocks).toEqual([]);
+    expect(isRest(sess(1, 0))).toBe(false);
+    expect(trainingOnly([r, sess(1, 0)]).length).toBe(1);
+  });
+  it("cleans the note and drops fields a rest day does not use", () => {
+    const c = cleanSession({ ...rest(1, 1, "  Walk 30 min  "), blocks: [blk], extra: 1 });
+    expect(c).toEqual({ id: "r11", week: 1, weekday: 1, title: "Rest day", blocks: [], rest: true, restNote: "Walk 30 min" });
+    expect(cleanRestNote("x".repeat(900)).length).toBe(500);
+  });
+  it("lets a program have rest days but needs a training session", () => {
+    expect(validateProgram(program([sess(1, 0), rest(1, 1)]))).toBe("");
+    expect(validateProgram(program([rest(1, 1)])).includes("training session")).toBe(true);
+  });
+  it("does not allow a rest day to share its day", () => {
+    expect(validateProgram(program([sess(1, 0), rest(1, 0)])).includes("rest day")).toBe(true);
+  });
+  it("assigns rest days to empty days only, and keeps sessions off rest days", () => {
+    const prog = program([sess(1, 0), rest(1, 1), sess(1, 2)]);
+    const plan = planAssignment(prog, "2026-12-07", [{ date: "2026-12-08", title: "x", blocks: [blk] }]);
+    expect(plan.conflicts.map((c) => c.session.id)).toEqual(["r11"]);
+    const plan2 = planAssignment(prog, "2026-12-07", [{ date: "2026-12-09", rest: true, blocks: [] }]);
+    expect(plan2.conflicts.map((c) => c.session.id)).toEqual(["12"]);
   });
 });

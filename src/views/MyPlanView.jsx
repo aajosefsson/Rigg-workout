@@ -204,13 +204,15 @@ export function MyPlanView({ profile, authUser, org }) {
           <span
             style={{ marginLeft: "8px", fontWeight: 600, fontSize: "0.9rem" }}
           >
-            {w.title || "Session"}
+            {w.rest ? <><Icon name="moon" /> Rest day</> : w.title || "Session"}
           </span>
         </div>
         <span className="muted small">
-          {w.blocks.length > 0 && w.blocks.every((b) => w.doneBlocks?.[b.name])
-            ? <><Icon name="check" /> logged</>
-            : `${w.blocks.length} block${w.blocks.length !== 1 ? "s" : ""}`}
+          {w.rest
+            ? ""
+            : w.blocks.length > 0 && w.blocks.every((b) => w.doneBlocks?.[b.name])
+              ? <><Icon name="check" /> logged</>
+              : `${w.blocks.length} block${w.blocks.length !== 1 ? "s" : ""}`}
         </span>
       </div>
     </div>
@@ -319,7 +321,9 @@ export function MyPlanView({ profile, authUser, org }) {
           }}
         >
           {weekDates.map((date, i) => {
-            const count = wodsForDate(date).length;
+            const dayList = wodsForDate(date);
+            const count = dayList.length;
+            const restOnly = count > 0 && dayList.every((w) => w.rest);
             const isSel = date === selectedDate;
             const isTod = date === today;
             return (
@@ -359,7 +363,9 @@ export function MyPlanView({ profile, authUser, org }) {
                         width: "5px",
                         height: "5px",
                         borderRadius: "50%",
-                        background: isSel ? "#fff" : "#FF6B1A",
+                        background: restOnly ? "transparent" : isSel ? "#fff" : "#FF6B1A",
+                        border: restOnly ? `1.5px solid ${isSel ? "#fff" : "#b3a493"}` : "none",
+                        boxSizing: "border-box",
                         display: "block",
                       }}
                     />
@@ -388,7 +394,28 @@ export function MyPlanView({ profile, authUser, org }) {
       )}
 
       {/* The selected session */}
-      {wod ? (
+      {wod?.rest ? (
+        <div className="card mb-4" style={{ borderStyle: "dashed" }}>
+          <div className="flex-between mb-3">
+            <div>
+              <span className="session-tag">{formatDate(wod.date)}</span>
+              <h3 style={{ fontSize: "1.2rem", marginTop: "6px" }}>
+                <Icon name="moon" /> Rest day
+              </h3>
+            </div>
+            <div
+              style={{ textAlign: "right", fontSize: "0.8rem", fontWeight: 600, color: wod.date === today ? "#FF6B1A" : "#8a7a6a" }}
+            >
+              {wod.date === today ? "● TODAY" : wod.date > today ? "Upcoming" : "Past"}
+            </div>
+          </div>
+          {wod.restNote ? (
+            <p style={{ margin: 0, lineHeight: 1.6, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{wod.restNote}</p>
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>No training today. Recovery is part of the plan.</p>
+          )}
+        </div>
+      ) : wod ? (
         <div className="card mb-4">
           <div className="flex-between mb-3">
             <div>

@@ -73,6 +73,7 @@ export function AssignProgram({ program, clients, profile, authUser, onClose }) 
               date,
               title: s.title,
               blocks: s.blocks,
+              ...(s.rest ? { rest: true, restNote: s.restNote } : {}),
               orgId,
               clientId: client.id,
               coachId: client.coachId,

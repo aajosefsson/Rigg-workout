@@ -11,6 +11,8 @@ import { Icon } from "./Icon";
 //   weeks      number of rows to show
 //   weekLabel  (week) => string
 //   hasClip    true when a session is on the clipboard (empty days then offer "Paste")
+//   onAddRest  optional (week, weekday): empty days then also offer a "Rest day" button
+//   (a rest day is a session with rest: true and a restNote for the client; it takes the whole day)
 //   templates  optional [{ id, name }]: empty days then offer a "Template…" picker that calls onAddFromTemplate
 // Keyboard: arrow keys move between days, Enter opens a session or adds one, Ctrl/Cmd+C and +V copy and paste,
 // Delete removes (onDelete). The parent decides what copy and delete mean.
@@ -32,6 +34,7 @@ export function PlannerCalendar({
   onCopy,
   onDelete,
   onAddFromTemplate,
+  onAddRest,
   onCopyToNext,
   onRepeat,
   onAddWeek,
@@ -154,9 +157,9 @@ export function PlannerCalendar({
                       type="button"
                       data-sid={s.id}
                       draggable
-                      className={"pc-session" + (s.id === selectedId ? " pc-selected" : "") + (dragId === s.id ? " pc-dragging" : "")}
+                      className={"pc-session" + (s.rest ? " pc-rest" : "") + (s.id === selectedId ? " pc-selected" : "") + (dragId === s.id ? " pc-dragging" : "")}
                       aria-pressed={s.id === selectedId}
-                      aria-label={`${weekLabel(week)} ${dayName}: ${s.title || "Untitled session"}`}
+                      aria-label={`${weekLabel(week)} ${dayName}: ${s.rest ? "Rest day" : s.title || "Untitled session"}`}
                       onClick={() => onSelect(s.id)}
                       onDragStart={(e) => {
                         e.dataTransfer.setData("text/plain", s.id);
@@ -168,7 +171,11 @@ export function PlannerCalendar({
                         setOver(null);
                       }}
                     >
-                      <span className="pc-title">{s.title || "Untitled"}</span>
+                      <span className="pc-title">
+                        {s.rest && <Icon name="moon" />}
+                        {s.rest ? "Rest day" : s.title || "Untitled"}
+                      </span>
+                      {s.rest && s.restNote && <span className="pc-line">{s.restNote}</span>}
                       <span className="pc-bars">
                         {s.blocks.map((b) => (
                           <span key={b.name} className="pc-bar" style={{ background: BLOCK_COLORS[b.name] || "#FF6B1A" }} title={`Block ${b.name}`}>
@@ -185,6 +192,18 @@ export function PlannerCalendar({
                       <button type="button" className="pc-add" aria-label={`Add session ${weekLabel(week)} ${dayName}`} onClick={() => onAdd(week, weekday)}>
                         +
                       </button>
+                      {onAddRest && here.length === 0 && (
+                        <button
+                          type="button"
+                          className="pc-restbtn"
+                          title="Add a rest day"
+                          aria-label={`Add a rest day ${weekLabel(week)} ${dayName}`}
+                          onClick={() => onAddRest(week, weekday)}
+                        >
+                          <Icon name="moon" />
+                          <span className="pc-restlbl">Rest day</span>
+                        </button>
+                      )}
                       {hasClip && (
                         <button type="button" className="pc-paste" onClick={() => onPaste(week, weekday)}>
                           Paste

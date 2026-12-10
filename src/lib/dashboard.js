@@ -46,7 +46,8 @@ export const FLAG_LABEL = {
   "no-activity": "No activity",
 };
 
-export function buildDashboard({ clients, workouts, today, soon = SOON_DAYS }) {
+export function buildDashboard({ clients, workouts: allWorkouts, today, soon = SOON_DAYS }) {
+  const workouts = allWorkouts.filter((w) => !w.rest); // rest days are not training sessions
   const byClient = new Map(clients.map((c) => [c.id, { client: c, ws: [] }]));
   workouts.forEach((w) => byClient.get(w.clientId)?.ws.push(w));
   const recentFrom = addDays(today, -(RECENT_DAYS - 1));

@@ -71,3 +71,15 @@
     .pc-tpl { min-height:44px; max-width:150px; font-size:0.85rem; }
     .pc-droplabel { display:none; }
   }
+
+  /* rest days */
+  .pc-rest { border-style: dashed; background: rgba(255,255,255,0.03); color: #b3a493; }
+  .pc-rest .pc-title { display: flex; align-items: center; gap: 6px; color: #d9cdbc; }
+  .pc-rest .pc-line { color: #b3a493; }
+  .pc-restbtn { background: none; border: 1px dashed #4a3626; border-radius: 8px; color: #b3a493; cursor: pointer; font-family: inherit; font-size: 0.8rem; min-width: 30px; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; }
+  .pc-restbtn:hover { color: #FFB87A; border-color: #6b4a33; }
+  .pc-restlbl { display: none; }
+  @media (max-width: 720px) {
+    .pc-restbtn { min-height: 44px; padding: 0 12px; }
+    .pc-restlbl { display: inline; }
+  }

@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import "../planner.css";
 import { DAYS } from "../lib/dates";
-import { MAX_SESSIONS, MAX_WEEKS, emptySession, sessionLabel, validateProgram } from "../lib/programs";
+import { MAX_REST_NOTE, MAX_SESSIONS, MAX_WEEKS, emptyRestSession, emptySession, isRest, sessionLabel, validateProgram } from "../lib/programs";
 import {
+  canPlace,
+  cellEmpty,
   cellFree,
   cloneSession,
   copySession,
@@ -107,10 +109,17 @@ export function ProgramPlanner({ program, orgId, onSave, onClose }) {
     commit([...sessions, s], null);
     setSelectedId(s.id);
   };
+  const onAddRest = (week, weekday) => {
+    if (atLimit) return limit();
+    if (!cellEmpty(sessions, week, weekday)) return full();
+    const s = emptyRestSession(week, weekday);
+    commit([...sessions, s], null);
+    setSelectedId(s.id);
+  };
   const onPaste = (week, weekday) => {
     if (!clip) return;
     if (atLimit) return limit();
-    if (!cellFree(sessions, week, weekday)) return full();
+    if (!canPlace(sessions, week, weekday, clip)) return full();
     const s = cloneSession(clip, week, weekday);
     commit([...sessions, s], "Session pasted");
     setSelectedId(s.id);
@@ -230,6 +239,7 @@ export function ProgramPlanner({ program, orgId, onSave, onClose }) {
                 onDelete={onDeleteId}
                 templates={templates}
                 onAddFromTemplate={onAddFromTemplate}
+                onAddRest={onAddRest}
                 onCopyToNext={onCopyToNext}
                 onRepeat={onRepeat}
                 onAddWeek={() => setMinWeeks(weeks + 1)}
@@ -257,8 +267,8 @@ export function ProgramPlanner({ program, orgId, onSave, onClose }) {
                     </div>
                     <div className="flex gap-2 mt-2">
                       <button className="btn btn-ghost btn-sm" onClick={copySelected}>Copy</button>
-                      <button className="btn btn-ghost btn-sm" onClick={() => setHandout(true)}>Hand-out</button>
-                      <button className="btn btn-danger btn-sm" onClick={deleteSelected}>Delete session</button>
+                      {!isRest(selected) && <button className="btn btn-ghost btn-sm" onClick={() => setHandout(true)}>Hand-out</button>}
+                      <button className="btn btn-danger btn-sm" onClick={deleteSelected}>{isRest(selected) ? "Delete rest day" : "Delete session"}</button>
                     </div>
                   </div>
                   <div className="pc-sidebody">
@@ -280,11 +290,30 @@ export function ProgramPlanner({ program, orgId, onSave, onClose }) {
                       </select>
                     </div>
                   </div>
+                  {isRest(selected) ? (
+                    <div className="mb-3">
+                      <label htmlFor="sel-rest-note">Rest day · message to the client</label>
+                      <textarea
+                        id="sel-rest-note"
+                        rows={5}
+                        maxLength={MAX_REST_NOTE}
+                        value={selected.restNote || ""}
+                        placeholder="e.g. Fill up on energy today, or go for a walk"
+                        onChange={(e) => patchSelected({ restNote: e.target.value })}
+                      />
+                      <div className="muted small" style={{ marginTop: "6px" }}>
+                        {(selected.restNote || "").length}/{MAX_REST_NOTE} · The client sees this on the rest day.
+                      </div>
+                    </div>
+                  ) : (
+                  <>
                   <div className="mb-3">
                     <label htmlFor="sel-title">Session title (optional)</label>
                     <input id="sel-title" value={selected.title} maxLength={120} placeholder="e.g. Lower body" onChange={(e) => patchSelected({ title: e.target.value })} />
                   </div>
                   <BlocksEditor key={selected.id} blocks={selected.blocks} onChange={(blocks) => patchSelected({ blocks })} />
+                  </>
+                  )}
                   </div>
                 </>
               )}

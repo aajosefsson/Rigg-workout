@@ -85,3 +85,12 @@ describe("dashboard", () => {
     expect(flags).toEqual({ a: false, b: true });
   });
 });
+
+describe("rest days on the dashboard", () => {
+  it("are not counted as sessions", () => {
+    const restDay = { id: "r", clientId: "a", date: "2026-11-28", title: "Rest day", blocks: [], rest: true, restNote: "Walk" };
+    const d = buildDashboard({ today: TODAY, clients: [cl("a", "Anna")], workouts: [restDay] });
+    expect(d.rows[0].plan).toBe("none");
+    expect(d.rows[0].flags.some((f) => f.type === "no-plan")).toBe(true);
+  });
+});

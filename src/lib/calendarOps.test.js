@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  canPlace,
+  cellEmpty,
   cellFree,
   cellSessions,
   copySession,
@@ -80,5 +82,35 @@ describe("stepCell", () => {
     expect(stepCell(4, 6, "ArrowRight", 4)).toBe(null);
     expect(stepCell(4, 6, "ArrowDown", 4)).toBe(null);
     expect(stepCell(1, 0, "Enter", 4)).toBe(null);
+  });
+});
+
+describe("rest days in the calendar", () => {
+  const rest = (id, week, weekday) => ({ id, week, weekday, title: "Rest day", blocks: [], rest: true, restNote: "Walk" });
+  it("a rest day takes the whole day", () => {
+    const list = [rest("r", 1, 1), mk("a", 1, 2)];
+    expect(cellFree(list, 1, 1)).toBe(false);
+    expect(cellFree(list, 1, 2)).toBe(true);
+    expect(cellEmpty(list, 1, 2)).toBe(false);
+    expect(cellEmpty(list, 1, 3)).toBe(true);
+  });
+  it("only a rest day can go on an empty day, only a session on a day without one", () => {
+    const list = [rest("r", 1, 1), mk("a", 1, 2)];
+    expect(canPlace(list, 1, 2, rest("x", 1, 5))).toBe(false);
+    expect(canPlace(list, 1, 3, rest("x", 1, 5))).toBe(true);
+    expect(canPlace(list, 1, 1, mk("y", 1, 5))).toBe(false);
+    expect(canPlace(list, 1, 2, mk("y", 1, 5))).toBe(true);
+  });
+  it("moving and copying respect that", () => {
+    const list = [rest("r", 1, 1), mk("a", 1, 2)];
+    expect(moveSession(list, "r", 1, 2)).toBe(null);
+    expect(moveSession(list, "a", 1, 1)).toBe(null);
+    expect(moveSession(list, "r", 1, 4).find((s) => s.id === "r").weekday).toBe(4);
+    expect(copySession(list, "r", 1, 2)).toBe(null);
+    expect(copySession(list, "r", 1, 5).sessions.length).toBe(3);
+  });
+  it("does not count rest days as training in the week figures", () => {
+    const list = [rest("r", 1, 1), mk("a", 1, 2)];
+    expect(weekStats(list, 1)).toEqual({ count: 1, days: 1, noRest: false });
   });
 });

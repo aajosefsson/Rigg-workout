@@ -1,5 +1,5 @@
 import { addDays } from "./dates";
-import { MAX_PER_DAY } from "./programs";
+import { MAX_PER_DAY, isRest } from "./programs";
 
 // ─── Calendar helpers for a client's dated plan ─────────────────────────────────
 // The calendar shows `weeks` rows starting on a Monday (windowStart). Row/column numbers are
@@ -25,6 +25,7 @@ export function toCalSessions(workouts, windowStart, weeks) {
       title: w.title || "",
       blocks: w.blocks || [],
       date: w.date,
+      ...(isRest(w) ? { rest: true, restNote: w.restNote || "" } : {}),
     });
   });
   return out;
@@ -35,18 +36,19 @@ export function toCalSessions(workouts, windowStart, weeks) {
 // weekOffsets: how many weeks later each copy goes, e.g. [1] or [1, 2, 3].
 export function planCopies(existing, sources, weekOffsets) {
   const taken = {};
-  existing.forEach((w) => (taken[w.date] = (taken[w.date] || 0) + 1));
+  existing.forEach((w) => (taken[w.date] = (taken[w.date] || 0) + (isRest(w) ? MAX_PER_DAY : 1)));
   const ordered = [...sources].sort((a, b) => a.date.localeCompare(b.date));
   const creates = [];
   let skipped = 0;
   weekOffsets.forEach((n) => {
     ordered.forEach((src) => {
       const date = addDays(src.date, n * 7);
-      if ((taken[date] || 0) >= MAX_PER_DAY) {
+      // a rest day needs an empty day; a session needs a day that is neither full nor a rest day
+      if (isRest(src) ? (taken[date] || 0) > 0 : (taken[date] || 0) >= MAX_PER_DAY) {
         skipped++;
         return;
       }
-      taken[date] = (taken[date] || 0) + 1;
+      taken[date] = (taken[date] || 0) + (isRest(src) ? MAX_PER_DAY : 1);
       creates.push({ date, source: src });
     });
   });

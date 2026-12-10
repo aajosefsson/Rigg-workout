@@ -45,6 +45,7 @@ import { TemplateBar } from "../components/TemplateBar";
 import { entriesFromWorkouts } from "../lib/progress";
 import { PlannerCalendar } from "../components/PlannerCalendar";
 import { dateAt, planCopies, toCalSessions } from "../lib/clientCalendar";
+import { MAX_REST_NOTE, cleanRestNote, isRest } from "../lib/programs";
 import { Icon } from "../components/Icon";
 
 const CAL_WEEKS = 4;
@@ -179,7 +180,7 @@ export function ClientPlan({
 
   const openDay = (date, wid) => {
     const list = byDate[date] || [];
-    if (!wid && list.length >= 2) return false;
+    if (!wid && (list.length >= 2 || list.some(isRest))) return false;
     if (editing && wid && wid === editing.id) return true;
     if (!discardOk()) return false;
     const ex = wid ? list.find((w) => w.id === wid) : null;
@@ -187,7 +188,9 @@ export function ClientPlan({
     setConfirmDel(false);
     ensureVisible(date);
     const next =
-      ex
+      ex && isRest(ex)
+        ? { id: ex.id, date: ex.date, title: "Rest day", blocks: [], rest: true, restNote: ex.restNote || "", results: null }
+        : ex
         ? {
             id: ex.id,
             date: ex.date,
@@ -210,6 +213,19 @@ export function ClientPlan({
             ],
             results: null,
           };
+    setEditing(next);
+    setEditSnap(JSON.stringify(next));
+    return true;
+  };
+
+  // a rest day: a whole day off with a note for the client (needs an empty day)
+  const openRest = (date) => {
+    if ((byDate[date] || []).length) return false;
+    if (!discardOk()) return false;
+    setFormErr("");
+    setConfirmDel(false);
+    ensureVisible(date);
+    const next = { date, title: "Rest day", blocks: [], rest: true, restNote: "", results: null };
     setEditing(next);
     setEditSnap(JSON.stringify(next));
     return true;
@@ -242,12 +258,13 @@ export function ClientPlan({
     const ref = doc(collection(db, "clientWorkouts"));
     await setDoc(ref, {
       date,
-      title: src.title || "",
+      title: isRest(src) ? "Rest day" : src.title || "",
       blocks: (src.blocks || []).map((b) => ({
         ...b,
         variables: [...(b.variables || [])],
         exercises: [...(b.exercises || [])],
       })),
+      ...(isRest(src) ? { rest: true, restNote: cleanRestNote(src.restNote) } : {}),
       orgId,
       clientId: client.id,
       coachId: client.coachId,
@@ -257,8 +274,12 @@ export function ClientPlan({
     });
     return ref.id;
   };
-  const dayFull = (date, exceptId) =>
-    (byDate[date] || []).filter((w) => w.id !== exceptId).length >= 2;
+  // can this session not go on that day? (a rest day needs an empty day, a session needs a day that is neither full nor a rest day)
+  const dayFull = (date, exceptId, src) => {
+    const others = (byDate[date] || []).filter((w) => w.id !== exceptId);
+    return isRest(src) ? others.length > 0 : others.length >= 2 || others.some(isRest);
+  };
+  const fullMsg = (src) => (isRest(src) ? "A rest day needs an empty day." : "That day already has 2 sessions or a rest day.");
   const runUndo = (fn) => async () => {
     setToast(null);
     try {
@@ -274,11 +295,12 @@ export function ClientPlan({
     if (w) openDay(w.date, w.id);
   };
   const onCalAdd = (week, weekday) => openDay(dateAt(weekStart, week, weekday));
+  const onCalAddRest = (week, weekday) => openRest(dateAt(weekStart, week, weekday));
   const onCalDrop = async (id, week, weekday, copy) => {
     const w = workouts.find((x) => x.id === id);
     const date = dateAt(weekStart, week, weekday);
     if (!w || (!copy && w.date === date)) return;
-    if (dayFull(date, copy ? null : id)) return notify("That day already has 2 sessions.");
+    if (dayFull(date, copy ? null : id, w)) return notify(fullMsg(w));
     try {
       if (copy) {
         const newId = await createCopy(w, date);
@@ -297,7 +319,7 @@ export function ClientPlan({
   };
   const pasteSource = async (src, week, weekday, message) => {
     const date = dateAt(weekStart, week, weekday);
-    if (dayFull(date)) return notify("That day already has 2 sessions.");
+    if (dayFull(date, null, src)) return notify(fullMsg(src));
     try {
       const newId = await createCopy(src, date);
       notify(message, runUndo(() => deleteDoc(doc(db, "clientWorkouts", newId))));
@@ -314,7 +336,7 @@ export function ClientPlan({
   const onCalCopy = (id) => {
     const w = workouts.find((x) => x.id === id);
     if (!w) return;
-    setClip({ title: w.title, blocks: w.blocks });
+    setClip(isRest(w) ? { title: "Rest day", blocks: [], rest: true, restNote: w.restNote || "" } : { title: w.title, blocks: w.blocks });
     notify("Copied. Select an empty day and press Ctrl+V, or click Paste.");
   };
   // Keyboard: Delete opens the session and asks for the usual confirmation (sessions may hold the client's results)
@@ -386,36 +408,46 @@ export function ClientPlan({
       setFormErr("Pick a date.");
       return;
     }
-    if (!editing.blocks.length) {
+    const restDay = !!editing.rest;
+    if (!restDay && !editing.blocks.length) {
       setFormErr("Add at least one block.");
       return;
     }
-    if (editing.blocks.some((b) => !b.description.trim())) {
+    if (!restDay && editing.blocks.some((b) => !b.description.trim())) {
       setFormErr("Every block needs a description.");
       return;
     }
-    if (
-      workouts.filter((w) => w.date === editing.date && w.id !== editing.id)
-        .length >= 2
-    ) {
+    const others = workouts.filter((w) => w.date === editing.date && w.id !== editing.id);
+    if (restDay && others.length) {
+      setFormErr("A rest day needs an empty day. Pick another date, or remove what is on that day first.");
+      return;
+    }
+    if (!restDay && others.some(isRest)) {
+      setFormErr("That day is a rest day. Pick another date, or remove the rest day first.");
+      return;
+    }
+    if (others.length >= 2) {
       setFormErr(
         "A day can have at most 2 sessions. Pick another date or open one of the existing sessions.",
       );
       return;
     }
     setSaving(true);
-    const blocks = editing.blocks.map((b) => ({
-      name: b.name,
-      description: b.description.trim(),
-      variables: b.variables || [],
-      sets: blockSets(b),
-      ...restField(b),
-      exercises: exercisesOf(b),
-    }));
+    const blocks = restDay
+      ? []
+      : editing.blocks.map((b) => ({
+          name: b.name,
+          description: b.description.trim(),
+          variables: b.variables || [],
+          sets: blockSets(b),
+          ...restField(b),
+          exercises: exercisesOf(b),
+        }));
     const base = {
       date: editing.date,
-      title: (editing.title || "").trim(),
+      title: restDay ? "Rest day" : (editing.title || "").trim(),
       blocks,
+      ...(restDay ? { rest: true, restNote: cleanRestNote(editing.restNote) } : {}),
     };
     try {
       if (editing.id) {
@@ -552,14 +584,18 @@ export function ClientPlan({
           <span
             style={{ marginLeft: "8px", fontWeight: 600, fontSize: "0.9rem" }}
           >
-            {w.title || "Session"}
+            {isRest(w) ? <><Icon name="moon" /> Rest day</> : w.title || "Session"}
           </span>
+          {isRest(w) && w.restNote && (
+            <div className="muted small" style={{ marginTop: "4px" }}>{w.restNote}</div>
+          )}
           {setupSummary(w) && (
             <div className="muted small" style={{ marginTop: "4px" }}>
               Logging: {setupSummary(w)}
             </div>
           )}
         </div>
+        {isRest(w) ? null : (
         <span className="muted small" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <span>
             {(w.blocks || []).length} block
@@ -578,6 +614,7 @@ export function ClientPlan({
             Log session
           </button>
         </span>
+        )}
       </div>
     </div>
   );
@@ -675,6 +712,7 @@ export function ClientPlan({
           onDelete={onCalDelete}
           templates={templates}
           onAddFromTemplate={onCalAddFromTemplate}
+          onAddRest={onCalAddRest}
           onCopyToNext={(w) => copyWeekTo(w, w + 1)}
           onRepeat={(w) => copyWeekTo(w, CAL_WEEKS)}
         />
@@ -698,13 +736,15 @@ export function ClientPlan({
                       style={{ flexWrap: "wrap", gap: "10px" }}
                     >
                       <h3 style={{ color: "#FF6B1A" }}>
-                        {editing.id ? "Edit session" : "New session"}
+                        {editing.rest ? "Rest day" : editing.id ? "Edit session" : "New session"}
                       </h3>
                       <div className="flex gap-2">
-                        <button className="btn btn-ghost btn-sm" onClick={() => setHandout(true)}>
-                          Hand-out
-                        </button>
-                        {editing.id && (
+                        {!editing.rest && (
+                          <button className="btn btn-ghost btn-sm" onClick={() => setHandout(true)}>
+                            Hand-out
+                          </button>
+                        )}
+                        {editing.id && !editing.rest && (
                           <button
                             className="btn btn-ghost btn-sm"
                             disabled={isDirty}
@@ -747,6 +787,33 @@ export function ClientPlan({
                           {formErr}
                         </div>
                       )}
+                      {editing.rest ? (
+                        <>
+                          <div className="mb-3">
+                            <label htmlFor="cw-date">Date</label>
+                            <input
+                              id="cw-date"
+                              type="date"
+                              value={editing.date}
+                              onChange={(e) => setEditing((p) => ({ ...p, date: e.target.value }))}
+                              style={{ maxWidth: "220px" }}
+                            />
+                          </div>
+                          <label htmlFor="cw-rest-note">Message to the client</label>
+                          <textarea
+                            id="cw-rest-note"
+                            rows={5}
+                            maxLength={MAX_REST_NOTE}
+                            value={editing.restNote}
+                            placeholder="e.g. Fill up on energy today, or go for a walk"
+                            onChange={(e) => setEditing((p) => ({ ...p, restNote: e.target.value }))}
+                          />
+                          <div className="muted small" style={{ marginTop: "6px" }}>
+                            {(editing.restNote || "").length}/{MAX_REST_NOTE} · The client sees this message on the rest day in My Plan.
+                          </div>
+                        </>
+                      ) : (
+                      <>
                       <TemplateBar
                         profile={profile}
                         authUser={authUser}
@@ -952,6 +1019,8 @@ export function ClientPlan({
                         <button className="btn btn-ghost btn-sm" onClick={addBlock}>
                           + Add Block
                         </button>
+                      )}
+                      </>
                       )}
                     </div>
                 </aside>
