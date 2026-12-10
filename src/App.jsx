@@ -184,7 +184,19 @@ export default function App() {
       <div className="app-root">
         <GrainBg />
         <nav className="nav">
-          <div className="nav-logo"><Logo /></div>
+          <button
+            type="button"
+            className="nav-logo"
+            aria-label="Better Performance, go to Home"
+            onClick={() => {
+              setPendingClientId(null);
+              setView("member");
+            }}
+          >
+            <Logo />
+          </button>
+          {/* Logged out there is only Home and the Log in button, so the tabs wait until you are signed in */}
+          {authUser && (
           <div className="nav-tabs">
             {tabs.map((t) => (
               <button
@@ -199,6 +211,7 @@ export default function App() {
               </button>
             ))}
           </div>
+          )}
           <div className="nav-account">
             {authUser ? (
               <>
