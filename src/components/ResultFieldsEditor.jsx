@@ -1,6 +1,7 @@
 import { RESULT_VARS } from "../lib/constants";
 import { PER_SET_ORDER, REST_CHOICES, blockSets, describeFields, restOf } from "../lib/resultFields";
 import { Icon } from "./Icon";
+import { ExerciseNameInput } from "./ExerciseNameInput";
 
 
 // Coach side: which fields to ask for, per set and/or per exercise
@@ -90,15 +91,12 @@ export function ResultFieldsEditor({ block, onChange, hasResults }) {
                 >
                   {i + 1}.
                 </span>
-                <input
-                  aria-label={`Exercise ${i + 1}`}
+                <ExerciseNameInput
+                  ariaLabel={`Exercise ${i + 1}`}
                   value={name}
-                  placeholder="Exercise name"
-                  onChange={(e) =>
+                  onChange={(v) =>
                     onChange({
-                      exercises: exercises.map((x, j) =>
-                        j === i ? e.target.value : x,
-                      ),
+                      exercises: exercises.map((x, j) => (j === i ? v : x)),
                     })
                   }
                 />

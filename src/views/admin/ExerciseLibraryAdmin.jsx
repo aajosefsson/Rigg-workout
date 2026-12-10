@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { doc, setDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../../firebase";
-import { embedUrl, exerciseId, parseLibraryList } from "../../lib/exercises";
+import { embedUrl, exerciseId, filterExercises, parseLibraryList } from "../../lib/exercises";
 import { useExerciseImages } from "../../hooks/useExerciseImages";
 import { ExerciseImagePicker } from "../../components/ExerciseImagePicker";
 import { Icon } from "../../components/Icon";
@@ -73,7 +73,7 @@ export function ExerciseLibraryAdmin({ library, orgId }) {
     }
   };
 
-  const shown = list.filter((e) => String(e.name).toLowerCase().includes(search.trim().toLowerCase()));
+  const shown = filterExercises(list, search);
 
   return (
     <div>
@@ -128,7 +128,7 @@ export function ExerciseLibraryAdmin({ library, orgId }) {
 
       <div className="flex-between mb-3">
         <h4 style={{ fontSize: "0.95rem" }}>{list.length} exercises</h4>
-        <input aria-label="Search exercises" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} style={{ maxWidth: "200px" }} />
+        <input aria-label="Search exercises" placeholder="Search by keyword…" value={search} onChange={(e) => setSearch(e.target.value)} style={{ maxWidth: "240px" }} />
       </div>
       {shown.map((e) => (
         <div key={e.id} className="card mb-2" style={{ padding: "10px 14px", display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>

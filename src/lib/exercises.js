@@ -46,3 +46,33 @@ export const videoLookup = (list) => {
   list.forEach((e) => map.set(normName(e.name), e.videoUrl));
   return (name) => map.get(normName(name)) || null;
 };
+
+// Lower-case and strip accents so "overhead" finds "Överhead" and "pull-up" matches "pull up"
+const fold = (s) =>
+  String(s || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[-_/]+/g, " ");
+
+// Search the library by keyword: every typed word must appear somewhere in the name
+// ("back sq" finds "Back Squat"). Names that start with the text come first, then names where a
+// word starts with it, then the rest. An empty query returns nothing (callers decide what to show).
+export const searchExercises = (list, query, limit = 8) => {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const q = words.join(" ");
+  const scored = [];
+  list.forEach((e) => {
+    const n = fold(e.name);
+    if (!words.every((w) => n.includes(w))) return;
+    const rank = n.startsWith(q) ? 0 : n.split(" ").some((p) => p.startsWith(words[0])) ? 1 : 2;
+    scored.push({ e, rank, n });
+  });
+  scored.sort((a, b) => a.rank - b.rank || a.n.localeCompare(b.n, "sv"));
+  return scored.slice(0, limit).map((x) => x.e);
+};
+
+// Same matching for filtering a whole list (empty query = everything)
+export const filterExercises = (list, query) =>
+  fold(query).trim() ? searchExercises(list, query, list.length) : list;

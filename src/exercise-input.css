@@ -1,0 +1,18 @@
+.exin { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.exin input { flex: 1; min-width: 0; }
+.exin-mark { font-size: 0.72rem; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+.exin-mark.has { color: #FF6B1A; }
+.exin-mark.none { color: #8a7a6a; font-weight: 600; }
+.exin-list {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
+  margin: 0; padding: 4px; list-style: none;
+  background: #2a1810; border: 1px solid rgba(255, 107, 26, 0.35); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); max-height: 240px; overflow-y: auto;
+}
+.exin-list li {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 10px 12px; border-radius: 6px; cursor: pointer; font-size: 0.9rem; color: #f0ebe3;
+}
+.exin-list li svg { color: #FF6B1A; flex-shrink: 0; }
+.exin-list li:hover, .exin-list li.active { background: rgba(255, 107, 26, 0.18); }
+@media (max-width: 520px) { .exin-mark { font-size: 0.66rem; } }
