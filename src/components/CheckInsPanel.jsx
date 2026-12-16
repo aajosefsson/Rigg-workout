@@ -84,9 +84,9 @@ function QuestionsEditor({ value, onChange }) {
   );
 }
 
-function CheckInCard({ c, client, coachName, today, busy, onRun }) {
+function CheckInCard({ c, client, coachName, today, busy, onRun, focused = false }) {
   const status = checkInStatus(c, today);
-  const [open, setOpen] = useState(status.key === "answered");
+  const [open, setOpen] = useState(status.key === "answered" || focused);
   const [reply, setReply] = useState(c.coachReply || "");
   const [editQ, setEditQ] = useState(null);
   const [date, setDate] = useState(c.date);
@@ -96,7 +96,7 @@ function CheckInCard({ c, client, coachName, today, busy, onRun }) {
   const dateLabel = formatDate(c.date);
 
   return (
-    <div className="card mb-2" style={{ padding: 14 }}>
+    <div id={"ci-card-" + c.id} className="card mb-2" style={{ padding: 14, ...(focused ? { boxShadow: "0 0 0 2px #FF6B1A" } : {}) }}>
       <div className="flex-between">
         <button
           type="button"
@@ -184,7 +184,7 @@ function CheckInCard({ c, client, coachName, today, busy, onRun }) {
 }
 
 // Coach view of one client's check-ins: plan dates, send, read answers, reply
-export function CheckInsPanel({ client, profile, authUser, coachName, onPlan }) {
+export function CheckInsPanel({ client, profile, authUser, coachName, onPlan, focusId = null }) {
   const today = todayStr();
   const orgId = profile.orgId;
   const [list, setList] = useState(null);
@@ -220,6 +220,14 @@ export function CheckInsPanel({ client, profile, authUser, coachName, onPlan }) 
     setEditDef(null);
   });
 
+  // Coming from the dashboard: scroll to the check-in that was opened
+  const loaded = list !== null;
+  useEffect(() => {
+    if (!focusId || !loaded) return undefined;
+    const t = setTimeout(() => document.getElementById("ci-card-" + focusId)?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+    return () => clearTimeout(t);
+  }, [focusId, loaded]);
+
   const sorted = [...(list || [])].sort((a, b) => b.date.localeCompare(a.date));
   const open = sorted.filter((c) => !(isAnswered(c) && c.coachReply)).reverse();
   const done = sorted.filter((c) => isAnswered(c) && c.coachReply);
@@ -254,9 +262,9 @@ export function CheckInsPanel({ client, profile, authUser, coachName, onPlan }) 
         <p className="muted small">No check-ins yet. Plan a series ahead or add one at a time.</p>
       ) : (
         <>
-          {open.map((c) => <CheckInCard key={c.id} c={c} client={client} coachName={coachName} today={today} busy={busy} onRun={run} />)}
+          {open.map((c) => <CheckInCard key={c.id} focused={c.id === focusId} c={c} client={client} coachName={coachName} today={today} busy={busy} onRun={run} />)}
           {done.length > 0 && <div className="small muted mt-3 mb-2">Completed</div>}
-          {done.map((c) => <CheckInCard key={c.id} c={c} client={client} coachName={coachName} today={today} busy={busy} onRun={run} />)}
+          {done.map((c) => <CheckInCard key={c.id} focused={c.id === focusId} c={c} client={client} coachName={coachName} today={today} busy={busy} onRun={run} />)}
         </>
       )}
     </div>

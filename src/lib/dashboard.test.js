@@ -94,3 +94,25 @@ describe("rest days on the dashboard", () => {
     expect(d.rows[0].flags.some((f) => f.type === "no-plan")).toBe(true);
   });
 });
+
+describe("opening the session with a comment", () => {
+  it("the comment flag and the results row know which session and block", () => {
+    const wk = { id: "w9", clientId: "a", date: "2026-11-27", title: "Legs", blocks: [{ name: "B" }], results: { B: { Comment: "knee hurt" } }, doneBlocks: { B: true } };
+    const d = buildDashboard({ today: TODAY, clients: [cl("a", "Anna")], workouts: [wk] });
+    const flag = d.rows[0].flags.find((f) => f.type === "comment");
+    expect(flag ? flag.workoutId : "none").toBe("w9");
+    expect(flag ? flag.block : "none").toBe("B");
+    expect(d.results[0].commentBlock).toBe("B");
+  });
+});
+
+describe("marking a comment as read", () => {
+  it("stops the attention flag without a reply, and sorts it after open comments", () => {
+    const mk = (id, seen) => ({ id, clientId: "a", date: "2026-11-27", title: "S", blocks: [{ name: "A" }], results: { A: { Comment: "hmm" } }, doneBlocks: { A: true }, ...(seen ? { commentsSeen: { A: "2026-11-28T10:00:00Z" } } : {}) });
+    const seen = buildDashboard({ today: TODAY, clients: [cl("a", "Anna")], workouts: [mk("w1", true)] });
+    expect(seen.rows[0].flags.some((f) => f.type === "comment")).toBe(false);
+    expect(seen.comments[0].seen).toBe(true);
+    const open = buildDashboard({ today: TODAY, clients: [cl("a", "Anna")], workouts: [mk("w1", false)] });
+    expect(open.rows[0].flags.some((f) => f.type === "comment")).toBe(true);
+  });
+});

@@ -47,3 +47,7 @@ export const unreadReplies = (workouts) =>
     .sort((a, b) => b.workout.date.localeCompare(a.workout.date) || a.block.localeCompare(b.block));
 
 export const withSeen = (w, block) => ({ ...(w?.repliesSeen || {}), [block]: replyOf(w, block)?.at ?? "" });
+
+// The coach can mark a comment as read without replying: clientWorkouts/{id}.commentsSeen = { [blockName]: ISO time }
+export const isCommentSeen = (w, block) => !!w?.commentsSeen?.[block];
+export const withCommentSeen = (seen, block, at) => ({ ...(seen || {}), [block]: at });

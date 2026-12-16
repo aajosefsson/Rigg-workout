@@ -61,6 +61,7 @@ export function ClientPlan({
   section = "plan",
   onSection = () => {},
   onPlanCheckIns = () => {},
+  focus = null, // {workoutId, block}: open this session (and scroll to this block) once it has loaded
 }) {
   const today = todayStr();
   const orgId = profile.orgId;
@@ -82,6 +83,8 @@ export function ClientPlan({
   const templates = useSessionTemplates(orgId);
   const [logging, setLogging] = useState(null); // id of the session the coach is logging for the client
   const panelRef = useRef(null);
+  const focusDone = useRef(false);
+  const [flashBlock, setFlashBlock] = useState(null);
   const [toast, setToast] = useState(null);
   const copyOptions = allClients.some((c) => c.id === client.id)
     ? allClients
@@ -231,6 +234,30 @@ export function ClientPlan({
     setEditSnap(JSON.stringify(next));
     return true;
   };
+
+  // Coming from the dashboard: open the session with the comment, then jump to that block
+  useEffect(() => {
+    if (!focus || !focus.workoutId || focusDone.current) return;
+    const w = workouts.find((x) => x.id === focus.workoutId);
+    if (!w) return;
+    focusDone.current = true;
+    openDay(w.date, w.id);
+    if (focus.block) setFlashBlock(focus.block);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, workouts]);
+  const hasEditing = !!editing;
+  const editingId = editing ? editing.id : null;
+  useEffect(() => {
+    if (!flashBlock || !hasEditing) return undefined;
+    const t = setTimeout(() => {
+      document.querySelector(`[data-block-card="${flashBlock}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 350);
+    const off = setTimeout(() => setFlashBlock(null), 4000);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(off);
+    };
+  }, [flashBlock, hasEditing, editingId]);
 
   const editingOpen = !!editing;
   useEffect(() => {
@@ -929,7 +956,12 @@ export function ClientPlan({
                         </div>
                       </div>
                       {editing.blocks.map((block, idx) => (
-                        <div key={block.name} className="card card-orange mb-3">
+                        <div
+                          key={block.name}
+                          data-block-card={block.name}
+                          className="card card-orange mb-3"
+                          style={flashBlock === block.name ? { boxShadow: "0 0 0 2px #FF6B1A, 0 0 24px rgba(255,107,26,0.45)", transition: "box-shadow 0.3s" } : undefined}
+                        >
                           <div className="flex-between mb-2">
                             <span
                               style={{
@@ -1094,7 +1126,7 @@ export function ClientPlan({
       )}
 
       {section === "checkins" && (
-        <CheckInsPanel client={client} profile={profile} authUser={authUser} coachName={coachName} onPlan={onPlanCheckIns} />
+        <CheckInsPanel client={client} profile={profile} authUser={authUser} coachName={coachName} onPlan={onPlanCheckIns} focusId={focus && focus.checkInId} />
       )}
     </div>
   );

@@ -28,7 +28,7 @@ import { SectionTitle } from "../components/SectionTitle";
 import { Icon } from "../components/Icon";
 
 // ─── CLIENTS (people, invites and private plans) ───────────────────────────────
-export function ClientsView({ profile, authUser, org, initialClientId = null }) {
+export function ClientsView({ profile, authUser, org, initialClientId = null, initialTarget = null }) {
   const myRole = profile.role,
     orgId = profile.orgId,
     uid = authUser.uid;
@@ -431,6 +431,7 @@ export function ClientsView({ profile, authUser, org, initialClientId = null }) 
         allClients={activeClients.filter(
           (c) => myRole === "admin" || c.coachId === uid,
         )}
+        focus={initialTarget && initialTarget.clientId === openClient.id ? initialTarget : null}
         onBack={() => setOpenClientId(null)}
       />
     );

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { collection, doc, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { ReplyBox } from "../components/ReplyBox";
-import { withReply } from "../lib/replies";
+import { withCommentSeen, withReply } from "../lib/replies";
 import { formatDate, todayStr } from "../lib/dates";
 import { buildCheckIns } from "../lib/checkins";
 import { StatusChip } from "../components/CheckInsPanel";
@@ -93,6 +93,16 @@ export function DashboardView({ profile, authUser, onOpenClient }) {
       updatedAt: serverTimestamp(),
     });
 
+  // "Mark as read": the comment stops needing attention without a reply
+  const onMarkRead = (c) =>
+    updateDoc(doc(db, "clientWorkouts", c.workout.id), {
+      commentsSeen: withCommentSeen(c.workout.commentsSeen, c.block, new Date().toISOString()),
+      updatedAt: serverTimestamp(),
+    });
+  // Reply to a check-in straight from the dashboard
+  const onCheckInReply = (c, text) =>
+    updateDoc(doc(db, "checkIns", c.id), { coachReply: text.trim(), repliedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+
   const coaches = (people || []).filter((p) => p.role === "coach" || p.role === "admin");
   const clients = (people || [])
     .filter((p) => p.role === "member" && p.active !== false)
@@ -122,6 +132,8 @@ export function DashboardView({ profile, authUser, onOpenClient }) {
       setCoachFilter={setCoachFilter}
       onOpenClient={onOpenClient}
       onReply={onReply}
+      onMarkRead={onMarkRead}
+      onCheckInReply={onCheckInReply}
     />
     </>
   );
@@ -141,6 +153,8 @@ export function Dashboard({
   setCoachFilter,
   onOpenClient,
   onReply,
+  onMarkRead,
+  onCheckInReply,
   onPlanCheckIns,
 }) {
   const counts = filterCounts(data.rows);
@@ -199,9 +213,9 @@ export function Dashboard({
           <p className="muted">No clients yet. Invite a client under Clients and they will show up here.</p>
         </div>
       ) : tab === "today" ? (
-        <TodayTab data={data} today={today} goAll={goAll} goCheckIns={() => setTab("checkins")} onPlan={onPlanCheckIns} onOpenClient={onOpenClient} onReply={onReply} />
+        <TodayTab data={data} today={today} goAll={goAll} goCheckIns={() => setTab("checkins")} onPlan={onPlanCheckIns} onOpenClient={onOpenClient} onReply={onReply} onMarkRead={onMarkRead} />
       ) : tab === "checkins" ? (
-        <CheckInsTab ci={data.checkIns} onPlan={onPlanCheckIns} onOpenClient={onOpenClient} />
+        <CheckInsTab ci={data.checkIns} onPlan={onPlanCheckIns} onOpenClient={onOpenClient} onCheckInReply={onCheckInReply} />
       ) : (
         <AllTab data={data} counts={counts} filter={filter} setFilter={setFilter} onOpenClient={onOpenClient} />
       )}
@@ -209,7 +223,7 @@ export function Dashboard({
   );
 }
 
-function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient, onReply }) {
+function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient, onReply, onMarkRead }) {
   const { stats } = data;
   const tiles = [
     { label: "New results", value: stats.newResults, sub: "last 7 days", color: "#FF9A4D", to: "all" },
@@ -252,7 +266,7 @@ function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient, onRepl
                       <div className="dash-name">{a.name}</div>
                       <div className="dash-sub">{a.detail}</div>
                     </div>
-                    <button type="button" className="dash-btn" onClick={() => onOpenClient(a.clientId)}>{ACTION[a.type]}</button>
+                    <button type="button" className="dash-btn" onClick={() => onOpenClient(a.clientId, a.workoutId ? { workoutId: a.workoutId, block: a.block } : undefined)}>{ACTION[a.type]}</button>
                   </div>
                 ))}
               </div>
@@ -276,7 +290,7 @@ function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient, onRepl
                     <div className="dash-sub">{r.title} · {dayLabel(r.date, today).toLowerCase()}</div>
                   </div>
                   {r.comment && <span className="dash-chip dash-orange">Comment</span>}
-                  <button type="button" className="dash-btn" onClick={() => onOpenClient(r.clientId)}>Open</button>
+                  <button type="button" className="dash-btn" onClick={() => onOpenClient(r.clientId, { workoutId: r.id, block: r.comment ? r.commentBlock : undefined })}>Open</button>
                 </div>
               ))
             )}
@@ -357,6 +371,17 @@ function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient, onRepl
                   </div>
                   <div className="dash-quote">{c.text}</div>
                   <ReplyBox compact reply={c.reply} onSave={(t) => onReply(c, t)} />
+                  <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
+                    <button type="button" className="dash-link" onClick={() => onOpenClient(c.clientId, { workoutId: c.workout.id, block: c.block })}>
+                      Open the session <Icon name="arrowRight" />
+                    </button>
+                    {!c.reply && !c.seen && (
+                      <button type="button" className="dash-link" onClick={() => onMarkRead(c)}>
+                        <Icon name="check" /> Mark as read
+                      </button>
+                    )}
+                    {!c.reply && c.seen && <span className="dash-sub"><Icon name="check" /> Read</span>}
+                  </div>
                 </div>
               ))
             )}
@@ -367,7 +392,41 @@ function TodayTab({ data, today, goAll, goCheckIns, onPlan, onOpenClient, onRepl
   );
 }
 
-function CheckInGroup({ title, note, items, empty, onOpenClient, action }) {
+// Read a client's answers and reply right here, so several check-ins can be answered in a row
+function QuickReply({ c, onSend }) {
+  const [text, setText] = useState(c.coachReply || "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const send = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      await onSend(c, text);
+    } catch {
+      setErr("Could not save the reply. Check your connection and try again.");
+      setBusy(false);
+    }
+  };
+  return (
+    <div style={{ flexBasis: "100%", marginTop: 10 }}>
+      {(c.questions || []).map((q) => (
+        <div key={q.id} style={{ marginBottom: 8 }}>
+          <div className="dash-sub">{q.text}</div>
+          <div style={{ whiteSpace: "pre-wrap" }}>{c.answers?.[q.id] || <span className="muted">–</span>}</div>
+        </div>
+      ))}
+      <label className="dash-sub" htmlFor={"qr-" + c.id}>Your reply to {c.name}</label>
+      <textarea id={"qr-" + c.id} rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write feedback, plan changes or next steps…" />
+      {err && <p className="small" style={{ color: "#ff7070" }} role="alert">{err}</p>}
+      <button type="button" className="dash-btn dash-btn-primary" style={{ marginTop: 8 }} disabled={busy || !text.trim()} onClick={send}>
+        {busy ? "Saving…" : "Save reply"}
+      </button>
+    </div>
+  );
+}
+
+function CheckInGroup({ title, note, items, empty, onOpenClient, action, onQuickReply }) {
+  const [openId, setOpenId] = useState(null);
   return (
     <section className="dash-card" aria-label={title}>
       <div className="dash-card-head">
@@ -379,10 +438,18 @@ function CheckInGroup({ title, note, items, empty, onOpenClient, action }) {
         <p className="dash-empty">{empty}</p>
       ) : (
         items.map((c) => (
-          <div className="dash-up-row" key={c.id}>
+          <div className="dash-up-row" key={c.id} style={{ flexWrap: "wrap" }}>
             <div style={{ flex: 1 }}>{c.name} <span className="muted">· {formatDate(c.date)}</span></div>
             <StatusChip status={c.status} />
-            <button type="button" className="dash-btn dash-btn-primary" onClick={() => onOpenClient(c.clientId)}>{action}</button>
+            {onQuickReply && (
+              <button type="button" className="dash-btn dash-btn-primary" aria-expanded={openId === c.id} onClick={() => setOpenId(openId === c.id ? null : c.id)}>
+                {openId === c.id ? "Close" : "Reply here"}
+              </button>
+            )}
+            <button type="button" className={"dash-btn" + (onQuickReply ? "" : " dash-btn-primary")} onClick={() => onOpenClient(c.clientId, { section: "checkins", checkInId: c.id })}>
+              {onQuickReply ? "Open client" : action}
+            </button>
+            {onQuickReply && openId === c.id && <QuickReply c={c} onSend={onQuickReply} />}
           </div>
         ))
       )}
@@ -390,7 +457,7 @@ function CheckInGroup({ title, note, items, empty, onOpenClient, action }) {
   );
 }
 
-function CheckInsTab({ ci, onPlan, onOpenClient }) {
+function CheckInsTab({ ci, onPlan, onOpenClient, onCheckInReply }) {
   return (
     <>
     <div style={{ marginBottom: 16 }}>
@@ -398,7 +465,7 @@ function CheckInsTab({ ci, onPlan, onOpenClient }) {
     </div>
     <div className="dash-cols">
       <div className="dash-main">
-        <CheckInGroup title="Answered – reply" note="Clients have filled in their check-in. Open the client to read and reply." items={ci.needsReply} empty="No unanswered check-ins." action="Read and reply" onOpenClient={onOpenClient} />
+        <CheckInGroup title="Answered – reply" note="Clients have filled in their check-in. Open the client to read and reply." items={ci.needsReply} empty="No unanswered check-ins." action="Read and reply" onOpenClient={onOpenClient} onQuickReply={onCheckInReply} />
         <CheckInGroup title="Ready to send" note="Due within 2 days or already past, not sent yet." items={ci.toSend} empty="Nothing to send right now." action="Send" onOpenClient={onOpenClient} />
       </div>
       <div className="dash-side">
@@ -412,6 +479,9 @@ function CheckInsTab({ ci, onPlan, onOpenClient }) {
 
 function AllTab({ data, counts, filter, setFilter, onOpenClient }) {
   const rows = filterRows(data.rows, filter);
+  // each client's most pressing check-in: reply first, then send, then waiting
+  const ciOf = {};
+  [...data.checkIns.waiting, ...data.checkIns.toSend, ...data.checkIns.needsReply].forEach((c) => (ciOf[c.clientId] = c));
   const summary = {
     attention: `${counts.attention} client${counts.attention === 1 ? "" : "s"} need attention.`,
     all: `${counts.all} active client${counts.all === 1 ? "" : "s"}.`,
@@ -448,6 +518,12 @@ function AllTab({ data, counts, filter, setFilter, onOpenClient }) {
                     {FLAG_LABEL[f.type]}
                   </span>
                 ))}
+                {ciOf[r.client.id] && (
+                  <div style={{ marginTop: 4 }}>
+                    <span className="dash-sub">Check-in </span>
+                    <StatusChip status={ciOf[r.client.id].status} />
+                  </div>
+                )}
               </div>
               <div>
                 {r.last ? <>{niceDate(r.last.date)}<div className="dash-sub">{r.last.title || "Session"}</div></> : <span className="dash-sub">None yet</span>}
@@ -463,7 +539,7 @@ function AllTab({ data, counts, filter, setFilter, onOpenClient }) {
                 {planned ? <>{done} of {planned}</> : <span className="dash-sub">No sessions yet</span>}
                 <div className="dash-bar dash-bar-thin"><div className="dash-bar-fill" style={{ width: pct + "%", background: pct >= 75 ? "#9be39f" : pct >= 40 ? "#ffd08a" : "#ffb3a6" }} /></div>
               </div>
-              <button type="button" className={"dash-btn" + (top && top.rank <= 1 ? " dash-btn-primary" : "")} onClick={() => onOpenClient(r.client.id)}>
+              <button type="button" className={"dash-btn" + (top && top.rank <= 1 ? " dash-btn-primary" : "")} onClick={() => onOpenClient(r.client.id, top && top.workoutId ? { workoutId: top.workoutId, block: top.block } : undefined)}>
                 {top ? ACTION[top.type] : "Open client"}
               </button>
             </div>

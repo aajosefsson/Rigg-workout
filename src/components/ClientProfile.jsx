@@ -21,8 +21,8 @@ const SECTIONS = [
 ];
 
 // A client's page: header, a side menu and the chosen section
-export function ClientProfile({ client, profile, authUser, coachName, allClients = [], onBack }) {
-  const [section, setSection] = useState("overview");
+export function ClientProfile({ client, profile, authUser, coachName, allClients = [], focus = null, onBack }) {
+  const [section, setSection] = useState(focus ? focus.section || "plan" : "overview");
   const [planCi, setPlanCi] = useState(false);
   const copyOptions = allClients.some((c) => c.id === client.id) ? allClients : [client, ...allClients];
 
@@ -57,6 +57,7 @@ export function ClientProfile({ client, profile, authUser, coachName, allClients
             allClients={allClients}
             section={section}
             onSection={setSection}
+            focus={focus}
             onPlanCheckIns={() => setPlanCi(true)}
           />
           {section === "measurements" && <ClientMeasurements client={client} profile={profile} authUser={authUser} />}

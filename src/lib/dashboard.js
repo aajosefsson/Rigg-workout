@@ -1,5 +1,5 @@
 import { addDays, DAYS, MONTHS } from "./dates";
-import { commentsOf, replyOf } from "./replies";
+import { commentsOf, isCommentSeen, replyOf } from "./replies";
 
 // ─── What the coach dashboard shows, worked out from clients and their sessions ──
 // Everything here is pure: give it the clients, their clientWorkouts and today's date.
@@ -70,7 +70,7 @@ export function buildDashboard({ clients, workouts: allWorkouts, today, soon = S
     const daysSinceLog = last ? daysBetween(last.date, today) : null;
     const comments = logged
       .filter((w) => w.date >= recentFrom)
-      .flatMap((w) => commentsOf(w).map((c) => ({ workout: w, block: c.block, text: c.text, reply: replyOf(w, c.block) })));
+      .flatMap((w) => commentsOf(w).map((c) => ({ workout: w, block: c.block, text: c.text, reply: replyOf(w, c.block), seen: isCommentSeen(w, c.block) })));
 
     const flags = [];
     if (plan === "none")
@@ -79,10 +79,15 @@ export function buildDashboard({ clients, workouts: allWorkouts, today, soon = S
       flags.push({ type: "plan-ended", detail: `Plan ended ${niceDate(lastPlanned)}` });
     else if (plan === "ending")
       flags.push({ type: "plan-ending", detail: `Last planned session is ${niceDate(lastPlanned)}` });
-    // a comment needs attention until the coach has replied to it
-    const unanswered = comments.filter((c) => !c.reply);
+    // a comment needs attention until the coach has replied to it or marked it as read
+    const unanswered = comments.filter((c) => !c.reply && !c.seen);
     if (unanswered.length)
-      flags.push({ type: "comment", detail: `"${clip(unanswered[unanswered.length - 1].text)}"` });
+      flags.push({
+        type: "comment",
+        detail: `"${clip(unanswered[unanswered.length - 1].text)}"`,
+        workoutId: unanswered[unanswered.length - 1].workout.id,
+        block: unanswered[unanswered.length - 1].block,
+      });
     if (missed > 0 && (daysSinceLog === null || daysSinceLog >= QUIET_DAYS))
       flags.push({
         type: "no-activity",
@@ -107,7 +112,7 @@ export function buildDashboard({ clients, workouts: allWorkouts, today, soon = S
   const results = workouts
     .filter((w) => byClient.has(w.clientId) && hasResults(w) && w.date >= recentFrom && w.date <= today)
     .sort((a, b) => b.date.localeCompare(a.date) || String(clientName.get(a.clientId)).localeCompare(String(clientName.get(b.clientId)), "sv"))
-    .map((w) => ({ id: w.id, clientId: w.clientId, name: clientName.get(w.clientId), title: w.title || "Session", date: w.date, comment: commentOf(w) }));
+    .map((w) => ({ id: w.id, clientId: w.clientId, name: clientName.get(w.clientId), title: w.title || "Session", date: w.date, comment: commentOf(w), commentBlock: commentsOf(w)[0]?.block }));
 
   const upcomingTo = addDays(today, 6);
   const upcoming = workouts
@@ -122,10 +127,10 @@ export function buildDashboard({ clients, workouts: allWorkouts, today, soon = S
 
   const comments = rows
     .flatMap((r) =>
-      r.comments.map((c) => ({ clientId: r.client.id, name: name(r.client), date: c.workout.date, text: c.text, workout: c.workout, block: c.block, reply: c.reply })),
+      r.comments.map((c) => ({ clientId: r.client.id, name: name(r.client), date: c.workout.date, text: c.text, workout: c.workout, block: c.block, reply: c.reply, seen: c.seen })),
     )
-    // unanswered first, then newest
-    .sort((a, b) => Number(!!a.reply) - Number(!!b.reply) || b.date.localeCompare(a.date));
+    // still open (no reply, not marked as read) first, then newest
+    .sort((a, b) => Number(!!(a.reply || a.seen)) - Number(!!(b.reply || b.seen)) || b.date.localeCompare(a.date));
 
   const stats = {
     newResults: results.length,

@@ -27,6 +27,7 @@ export default function App() {
   );
   const [inviteCode, setInviteCode] = useState(() => readInviteParam());
   const [pendingClientId, setPendingClientId] = useState(null); // opened from the dashboard
+  const [pendingTarget, setPendingTarget] = useState(null); // {workoutId, block}: the session to open for that client
   const {
     registeringRef,
     authReady,
@@ -198,6 +199,7 @@ export default function App() {
             aria-label="Better Performance, go to Home"
             onClick={() => {
               setPendingClientId(null);
+              setPendingTarget(null);
               setView("member");
             }}
           >
@@ -212,6 +214,7 @@ export default function App() {
                 className={`nav-tab ${current === t.id ? "active" : ""}`}
                 onClick={() => {
                   setPendingClientId(null);
+                  setPendingTarget(null);
                   setView(t.id);
                 }}
               >
@@ -376,8 +379,9 @@ export default function App() {
             <DashboardView
               profile={profile}
               authUser={authUser}
-              onOpenClient={(id) => {
+              onOpenClient={(id, target) => {
                 setPendingClientId(id);
+                setPendingTarget(target ? { clientId: id, ...target } : null);
                 setView("clients");
               }}
             />
@@ -391,6 +395,7 @@ export default function App() {
               authUser={authUser}
               org={org}
               initialClientId={pendingClientId}
+              initialTarget={pendingTarget}
             />
           ) : (
             noAccess
