@@ -11,6 +11,8 @@ import {
   setNumbers,
   exerciseGroups,
   restOf,
+  isTogether,
+  togetherName,
 } from "../lib/resultFields";
 import { Icon } from "./Icon";
 
@@ -44,54 +46,18 @@ export function ResultInputs({ block, getValue, setValue, idPrefix }) {
     per.forEach((v) =>
       setValue(entryKey(v, sn, exNo), getValue(entryKey(v, sn - 1, exNo))),
     );
-  return (
-    <>
-      <BlockTimer timer={timer} rest={rest} />
-      {(per.length > 0 || isDetailed(block)) &&
-        groups.map((g) => (
-          <div key={g.no} style={{ marginBottom: "16px" }}>
-            {g.name && (
+  const row = (g, sn, showLabel, startsRest, rowCols) => (
               <div
-                style={{
-                  fontWeight: 700,
-                  fontSize: "0.92rem",
-                  marginBottom: "8px",
-                }}
-              >
-                {g.name}
-              </div>
-            )}
-            {per.length > 0 && (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: cols,
-                gap: "8px",
-                marginBottom: "6px",
-              }}
-            >
-              {sets > 1 && <span />}
-              {per.map((v) => (
-                <span key={v} className="muted" style={headStyle}>
-                  {v}
-                </span>
-              ))}
-              <span />
-              {sets > 1 && <span />}
-            </div>
-            )}
-            {setNos.map((sn) => (
-              <div
-                key={sn}
+                key={`${g.no}-${sn}`}
                 style={{
                   display: "grid",
-                  gridTemplateColumns: cols,
+                  gridTemplateColumns: rowCols,
                   gap: "8px",
                   alignItems: "center",
                   marginBottom: "8px",
                 }}
               >
-                {sets > 1 && (
+                {sets > 1 && showLabel && (
                   <span className="muted small" style={{ fontWeight: 700 }}>
                     Set {sn}
                   </span>
@@ -124,7 +90,7 @@ export function ResultInputs({ block, getValue, setValue, idPrefix }) {
                       aria-label={`${g.name ? g.name + ", " : ""}${sn ? `set ${sn}, ` : ""}done`}
                       onClick={() => {
                         setValue(dk, isDone ? "" : "1");
-                        if (!isDone && rest > 0 && !(timer.t?.kind === "stopwatch" && timer.t.running)) timer.start("countdown", rest, "Rest");
+                        if (!isDone && startsRest && rest > 0 && !(timer.t?.kind === "stopwatch" && timer.t.running)) timer.start("countdown", rest, "Rest");
                       }}
                     >
                       {compact ? <Icon name="check" /> : isDone ? <><Icon name="check" /> Done</> : "Done"}
@@ -147,7 +113,76 @@ export function ResultInputs({ block, getValue, setValue, idPrefix }) {
                     <span />
                   ))}
               </div>
+  );
+  const together = isTogether(block);
+  const colsT = `${per.length ? `repeat(${per.length}, minmax(0, 1fr)) ` : ""}${compact ? "48px" : "88px"}${sets > 1 ? (compact ? " 44px" : " 76px") : ""}`;
+  const lastNo = groups.length ? groups[groups.length - 1].no : 0;
+  return (
+    <>
+      <BlockTimer timer={timer} rest={rest} />
+      {together && per.length > 0 && (
+        <div style={{ display: "grid", gridTemplateColumns: colsT, gap: "8px", marginBottom: "6px" }}>
+          {per.map((v) => (
+            <span key={v} className="muted" style={headStyle}>
+              {v}
+            </span>
+          ))}
+          <span />
+          {sets > 1 && <span />}
+        </div>
+      )}
+      {together &&
+        setNos.map((sn) => (
+          <div key={sn} style={{ marginBottom: "16px" }}>
+            <div style={{ fontWeight: 700, fontSize: "0.92rem", marginBottom: "8px", color: "#FF9A4D" }}>
+              {sets > 1 ? `Set ${sn} · ` : ""}
+              {togetherName(groups.length)}
+            </div>
+            {groups.map((g) => (
+              <div key={g.no} style={{ marginBottom: "6px" }}>
+                <div className="muted small" style={{ fontWeight: 700, marginBottom: "4px" }}>
+                  {g.no}. {g.name}
+                </div>
+                {row(g, sn, false, g.no === lastNo, colsT)}
+              </div>
             ))}
+          </div>
+        ))}
+      {!together &&
+        (per.length > 0 || isDetailed(block)) &&
+        groups.map((g) => (
+          <div key={g.no} style={{ marginBottom: "16px" }}>
+            {g.name && (
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontSize: "0.92rem",
+                  marginBottom: "8px",
+                }}
+              >
+                {g.name}
+              </div>
+            )}
+            {per.length > 0 && (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: cols,
+                gap: "8px",
+                marginBottom: "6px",
+              }}
+            >
+              {sets > 1 && <span />}
+              {per.map((v) => (
+                <span key={v} className="muted" style={headStyle}>
+                  {v}
+                </span>
+              ))}
+              <span />
+              {sets > 1 && <span />}
+            </div>
+            )}
+            {setNos.map((sn) => row(g, sn, true, true, cols))}
           </div>
         ))}
       {singles.length > 0 && (

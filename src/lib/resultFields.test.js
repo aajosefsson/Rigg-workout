@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  isTogether,
+  togetherName,
+  togetherField,
   fieldKeys,
   fieldList,
   describeResults,
@@ -108,5 +111,21 @@ describe("rest after a set", () => {
     expect(restField({})).toEqual({});
     expect(restField({ restSeconds: 45 })).toEqual({ restSeconds: 45 });
     expect(restField({ restSeconds: 0 })).toEqual({ restSeconds: 0 });
+  });
+});
+
+describe("superset / tri-set", () => {
+  it("needs the switch and at least two named exercises", () => {
+    expect(isTogether({ together: true, exercises: ["A", "B"] })).toBe(true);
+    expect(isTogether({ together: true, exercises: ["A", " "] })).toBe(false);
+    expect(isTogether({ together: false, exercises: ["A", "B"] })).toBe(false);
+    expect(isTogether({ exercises: ["A", "B"] })).toBe(false);
+  });
+  it("names the group by size and only saves the field when it applies", () => {
+    expect(togetherName(2)).toBe("Superset");
+    expect(togetherName(3)).toBe("Tri-set");
+    expect(togetherName(5)).toBe("Giant set");
+    expect(togetherField({ together: true, exercises: ["A"] })).toEqual({});
+    expect(togetherField({ together: true, exercises: ["A", "B"] })).toEqual({ together: true });
   });
 });

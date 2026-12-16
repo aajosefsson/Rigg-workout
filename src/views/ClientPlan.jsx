@@ -25,6 +25,7 @@ import {
 import {
   blockSets,
   restField,
+  togetherField,
   exercisesOf,
   isDetailed,
   perSetVarsOf,
@@ -441,6 +442,7 @@ export function ClientPlan({
           variables: b.variables || [],
           sets: blockSets(b),
           ...restField(b),
+          ...togetherField(b),
           exercises: exercisesOf(b),
         }));
     const base = {
@@ -518,6 +520,7 @@ export function ClientPlan({
         variables: b.variables || [],
         sets: blockSets(b),
         ...restField(b),
+        ...togetherField(b),
         exercises: exercisesOf(b),
       }));
       await setDoc(doc(collection(db, "clientWorkouts")), {

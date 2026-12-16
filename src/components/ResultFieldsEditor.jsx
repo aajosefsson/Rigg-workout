@@ -1,5 +1,5 @@
 import { RESULT_VARS } from "../lib/constants";
-import { PER_SET_ORDER, REST_CHOICES, blockSets, describeFields, restOf } from "../lib/resultFields";
+import { PER_SET_ORDER, REST_CHOICES, blockSets, describeFields, exercisesOf, restOf, togetherName } from "../lib/resultFields";
 import { Icon } from "./Icon";
 import { ExerciseNameInput } from "./ExerciseNameInput";
 
@@ -132,6 +132,22 @@ export function ResultFieldsEditor({ block, onChange, hasResults }) {
                 </button>
               )}
             </div>
+            {exercisesOf(block).length >= 2 && (
+              <label className="check-var mt-2" style={{ textTransform: "none", letterSpacing: 0, fontSize: "0.9rem" }}>
+                <input
+                  type="checkbox"
+                  checked={block.together === true}
+                  onChange={(e) => onChange({ together: e.target.checked })}
+                />
+                Do the exercises back to back ({togetherName(exercisesOf(block).length).toLowerCase()})
+              </label>
+            )}
+            {block.together === true && exercisesOf(block).length >= 2 && (
+              <p className="muted small" style={{ marginTop: "4px" }}>
+                Members log one round at a time. The rest timer starts after the last exercise of each round.
+                Write any rest between the exercises in the description.
+              </p>
+            )}
           </div>
         </>
       )}

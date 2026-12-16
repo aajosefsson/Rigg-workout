@@ -22,6 +22,12 @@ export const restOf = (block) => {
 // Only blocks where the coach chose a rest carry the field, so older blocks stay exactly as they were
 export const restField = (block) =>
   typeof block?.restSeconds === "number" ? { restSeconds: restOf(block) } : {};
+// Superset / tri-set: the block's exercises are done back to back, one round at a time. The rest timer
+// then starts only after the LAST exercise of each round. Needs at least two named exercises.
+export const isTogether = (block) => block?.together === true && exercisesOf(block).length >= 2;
+export const togetherName = (n) => (n >= 4 ? "Giant set" : n === 3 ? "Tri-set" : "Superset");
+// Only blocks where the coach chose it carry the field, so older blocks stay exactly as they were
+export const togetherField = (block) => (isTogether(block) ? { together: true } : {});
 export const exercisesOf = (block) =>
   Array.isArray(block?.exercises)
     ? block.exercises
