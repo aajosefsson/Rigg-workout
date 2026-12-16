@@ -249,12 +249,20 @@ export function ClientPlan({
   const editingId = editing ? editing.id : null;
   useEffect(() => {
     if (!flashBlock || !hasEditing) return undefined;
-    const t = setTimeout(() => {
-      document.querySelector(`[data-block-card="${flashBlock}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 350);
-    const off = setTimeout(() => setFlashBlock(null), 4000);
+    // Scroll to the comment's reply box (or the block when there is none). Twice, because the panel is still
+    // settling (the page scrolls to the panel first, and results can take a moment to appear).
+    const go = () => {
+      const el =
+        document.querySelector(`[data-block-reply="${flashBlock}"]`) ||
+        document.querySelector(`[data-block-card="${flashBlock}"]`);
+      el?.scrollIntoView({ block: "center" });
+    };
+    const t1 = setTimeout(go, 300);
+    const t2 = setTimeout(go, 900);
+    const off = setTimeout(() => setFlashBlock(null), 4500);
     return () => {
-      clearTimeout(t);
+      clearTimeout(t1);
+      clearTimeout(t2);
       clearTimeout(off);
     };
   }, [flashBlock, hasEditing, editingId]);
@@ -1029,11 +1037,16 @@ export function ClientPlan({
                                 lookup={prevLookup}
                               />
                               {editing.id && commentsOf(editing).some((c) => c.block === block.name) && (
-                                <ReplyBox
-                                  key={`${editing.id}_${block.name}_reply`}
-                                  reply={replyOf(workouts.find((x) => x.id === editing.id), block.name)}
-                                  onSave={(t) => saveReply(editing.id, block.name, t)}
-                                />
+                                <div
+                                  data-block-reply={block.name}
+                                  style={flashBlock === block.name ? { borderRadius: 10, boxShadow: "0 0 0 2px #FF6B1A", transition: "box-shadow 0.3s" } : undefined}
+                                >
+                                  <ReplyBox
+                                    key={`${editing.id}_${block.name}_reply`}
+                                    reply={replyOf(workouts.find((x) => x.id === editing.id), block.name)}
+                                    onSave={(t) => saveReply(editing.id, block.name, t)}
+                                  />
+                                </div>
                               )}
                             </div>
                           )}
