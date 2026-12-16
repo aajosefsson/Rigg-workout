@@ -875,7 +875,7 @@ export function ClientPlan({
                               aria-label="Copy to date"
                               value={copyDate}
                               onChange={(e) => setCopyDate(e.target.value)}
-                              style={{ width: "auto" }}
+                              style={{ width: "auto", minWidth: "150px", flex: "1 1 150px" }}
                             />
                             <button
                               type="button"
