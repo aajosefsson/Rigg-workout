@@ -23,7 +23,7 @@ import { AdminView } from "./views/admin/AdminView";
 
 export default function App() {
   const [view, setView] = useState(() =>
-    readInviteParam() ? "register" : "member",
+    readInviteParam() ? "register" : "start",
   );
   const [inviteCode, setInviteCode] = useState(() => readInviteParam());
   const [pendingClientId, setPendingClientId] = useState(null); // opened from the dashboard
@@ -140,14 +140,22 @@ export default function App() {
   // Which screen is actually shown (derived, so the nav highlight always matches)
   const PROTECTED = ["dashboard", "classes", "clients", "programs", "myplan"];
   const deactivated = !!profile && profile.active === false;
-  let current = view;
+  // "start" = the page was just opened and nobody has clicked anything yet. A signed-in client lands
+  // on My Plan (not Home, which is for group sessions); everyone else lands on Home as before.
+  const startView =
+    view === "start"
+      ? authUser && (profileLoading || role === "member")
+        ? "login"
+        : "member"
+      : view;
+  let current = startView;
   if (
     authUser &&
     profileLoading &&
-    (view === "login" || PROTECTED.includes(view))
+    (startView === "login" || PROTECTED.includes(startView))
   )
     current = "loading";
-  else if (view === "login" && authUser)
+  else if (startView === "login" && authUser)
     current = profile
       ? deactivated
         ? "deactivated"
