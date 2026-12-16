@@ -34,10 +34,10 @@ export function ReplyBox({ reply, onSave, compact = false }) {
           onChange={(e) => setText(e.target.value)}
         />
         <div className="rb-actions">
-          <button type="button" className="btn btn-primary btn-sm" disabled={busy || !text.trim()} onClick={() => write(text, true)}>
+          <button type="button" className="btn btn-primary btn-sm rb-btn" disabled={busy || !text.trim()} onClick={() => write(text, true)}>
             {busy ? "Saving…" : "Send reply"}
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setOpen(false)}>
+          <button type="button" className="btn btn-ghost btn-sm rb-btn" disabled={busy} onClick={() => setOpen(false)}>
             Cancel
           </button>
           <span className="rb-count">{text.length}/{MAX_REPLY}</span>
@@ -55,7 +55,7 @@ export function ReplyBox({ reply, onSave, compact = false }) {
           <div className="rb-actions">
             <button
               type="button"
-              className="btn btn-ghost btn-xs"
+              className="btn btn-ghost btn-xs rb-btn"
               onClick={() => {
                 setText(reply.text);
                 setOpen(true);
@@ -63,7 +63,7 @@ export function ReplyBox({ reply, onSave, compact = false }) {
             >
               Edit
             </button>
-            <button type="button" className="btn btn-ghost btn-xs" disabled={busy} onClick={() => write("", false)}>
+            <button type="button" className="btn btn-ghost btn-xs rb-btn" disabled={busy} onClick={() => write("", false)}>
               Remove
             </button>
           </div>
@@ -76,7 +76,7 @@ export function ReplyBox({ reply, onSave, compact = false }) {
     <div className="rb">
       <button
         type="button"
-        className="btn btn-ghost btn-sm"
+        className="btn btn-ghost btn-sm rb-btn"
         onClick={() => {
           setText("");
           setOpen(true);

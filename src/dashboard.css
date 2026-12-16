@@ -61,3 +61,20 @@
   .dash-trow:last-child { border-bottom:0; }
   .dash-empty { color:#b3a493; padding:8px 0; font-size:0.95rem; }
   @media (max-width:640px) { .dash-title { font-size:2rem; } .dash-tab { padding:0 12px; } }
+
+  /* All clients on a phone: one card per client instead of a sideways-scrolling table */
+  @media (max-width:640px) {
+    .dash-table { overflow:visible; background:transparent; border:0; }
+    .dash-thead { display:none; }
+    .dash-trow { grid-template-columns:1fr 1fr; min-width:0; gap:10px 16px; align-items:start; padding:14px 16px; margin-bottom:10px; background:#24160e; border:1px solid #3f2c1f; border-radius:16px; }
+    .dash-trow:last-child { border-bottom:1px solid #3f2c1f; }
+    .dash-trow > div:nth-child(1), .dash-trow > div:nth-child(4), .dash-trow > .dash-btn { grid-column:1 / -1; }
+    .dash-trow > div:nth-child(2)::before, .dash-trow > div:nth-child(3)::before, .dash-trow > div:nth-child(4)::before, .dash-trow > div:nth-child(5)::before {
+      display:block; font-size:0.7rem; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#b3a493; margin-bottom:2px;
+    }
+    .dash-trow > div:nth-child(2)::before { content:"Last result"; }
+    .dash-trow > div:nth-child(3)::before { content:"Next session"; }
+    .dash-trow > div:nth-child(4)::before { content:"Plan ends"; }
+    .dash-trow > div:nth-child(5)::before { content:"Last 4 weeks"; }
+    .dash-trow > .dash-btn { width:100%; }
+  }

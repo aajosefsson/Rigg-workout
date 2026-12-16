@@ -220,7 +220,7 @@ export function MyPlanView({ profile, authUser, org }) {
 
   return (
     <div
-      className="page"
+      className="page client-view"
       style={{ position: "relative", zIndex: 1, maxWidth: "780px" }}
     >
       <div style={{ textAlign: "center", marginBottom: "24px" }}>

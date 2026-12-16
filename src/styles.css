@@ -156,3 +156,9 @@
     .page { padding-left:14px; padding-right:14px; }
     .card { padding:16px; }
   }
+
+  /* Client view on a phone: every button and field is at least 44 px tall, so it works with a thumb */
+  @media(max-width:560px){
+    .client-view button, .client-view select, .client-view input:not([type=checkbox]):not([type=radio]) { min-height:44px; }
+    .client-view .btn-xs, .client-view .btn-sm { padding-top:8px; padding-bottom:8px; }
+  }
