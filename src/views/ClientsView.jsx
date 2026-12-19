@@ -139,7 +139,12 @@ export function ClientsView({ profile, authUser, org, initialClientId = null, in
               );
         const [us, is] = await Promise.all([getDocs(uq), getDocs(iq)]);
         if (!cancelled) {
-          setPeople(us.docs.map((d) => ({ id: d.id, ...d.data() })));
+          // Patients belong to the Patients tab, never to the client lists
+          setPeople(
+            us.docs
+              .map((d) => ({ id: d.id, ...d.data() }))
+              .filter((p) => p.role !== "patient"),
+          );
           setInvites(is.docs.map((d) => ({ id: d.id, ...d.data() })));
           setLoadedAt(Date.now());
           setLoadErr("");
@@ -488,6 +493,7 @@ export function ClientsView({ profile, authUser, org, initialClientId = null, in
                   >
                     <option value="member">Client</option>
                     <option value="coach">Coach</option>
+                    <option value="physio">Physio</option>
                   </select>
                 ) : (
                   <select id="inv-role" value="member" disabled>
@@ -814,7 +820,7 @@ export function ClientsView({ profile, authUser, org, initialClientId = null, in
       {myRole === "admin" && (
         <>
           <SectionTitle>
-            COACHES &amp; ADMINS (
+            COACHES, PHYSIOS &amp; ADMINS (
             {people.filter((p) => p.role !== "member" && !isInactive(p)).length}
             )
           </SectionTitle>
@@ -840,9 +846,11 @@ export function ClientsView({ profile, authUser, org, initialClientId = null, in
                         >
                           {p.email}
                         </span>
-                        <div className="muted small">
-                          {n} client{n !== 1 ? "s" : ""}
-                        </div>
+                        {p.role !== "physio" && (
+                          <div className="muted small">
+                            {n} client{n !== 1 ? "s" : ""}
+                          </div>
+                        )}
                       </div>
                       <div
                         className="flex gap-2"
@@ -855,6 +863,11 @@ export function ClientsView({ profile, authUser, org, initialClientId = null, in
                             n > 0
                               ? `${n} client${n !== 1 ? "s" : ""} will need a new coach.`
                               : "",
+                          )}
+                        {p.role === "physio" &&
+                          deactivateControls(
+                            p,
+                            "Their patients stay as they are until you move them in the Patients tab.",
                           )}
                       </div>
                     </div>

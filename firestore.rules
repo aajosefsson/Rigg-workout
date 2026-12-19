@@ -10,6 +10,8 @@ service cloud.firestore {
     function isActive() { return me().get('active', true) == true; }
     function isAdmin() { return signedIn() && isActive() && me().role == 'admin'; }
     function isCoach() { return signedIn() && isActive() && me().role == 'coach'; }
+    // Physiotherapists only ever see their own patients (patients are a separate kind of user, never clients).
+    function isPhysio() { return signedIn() && isActive() && me().role == 'physio'; }
 
     // ── Shared class data ─────────────────────────────────────────────────────
     // Everyone may READ (Home is public). Planning data - periods, sessions,
@@ -194,6 +196,12 @@ service cloud.firestore {
       return c.orgId == myOrg() && c.role in ['coach', 'admin'] && c.get('active', true) == true;
     }
 
+    // A physio id is valid when it belongs to an ACTIVE physio of my organization (a patient's coachId points at one).
+    function validPhysioId(id) {
+      let c = userDoc(id).data;
+      return c.orgId == myOrg() && c.role == 'physio' && c.get('active', true) == true;
+    }
+
     // Used when an admin moves a client's sessions to a new coach (only 'coachId' changes).
     function adminCanReassign(w, newCoach) {
       let m = me();
@@ -210,7 +218,7 @@ service cloud.firestore {
       let inv = get(invitePath).data;
       return d.keys().hasOnly(['role', 'orgId', 'name', 'email', 'active', 'coachId', 'createdBy', 'inviteCode', 'createdAt'])
         && d.keys().hasAll(['role', 'orgId', 'name', 'email', 'active', 'createdBy', 'inviteCode', 'createdAt'])
-        && d.role in ['coach', 'member']
+        && d.role in ['coach', 'member', 'physio', 'patient']
         && d.active == true
         && d.email == request.auth.token.email
         && d.name is string && d.name.size() > 0 && d.name.size() <= 80
@@ -223,6 +231,10 @@ service cloud.firestore {
         && inv.get('coachId', '') == d.get('coachId', '')
         && (inv.get('inviteeEmail', '') == '' || inv.inviteeEmail == d.email)
         && (d.role != 'member' || get(/databases/$(database)/documents/users/$(d.coachId)).data.get('active', true) == true)
+        && (d.role != 'patient' || (
+          get(/databases/$(database)/documents/users/$(d.coachId)).data.role == 'physio'
+          && get(/databases/$(database)/documents/users/$(d.coachId)).data.orgId == d.orgId
+          && get(/databases/$(database)/documents/users/$(d.coachId)).data.get('active', true) == true))
         && getAfter(invitePath).data.used == true
         && getAfter(invitePath).data.usedBy == uid;
     }
@@ -232,19 +244,21 @@ service cloud.firestore {
         request.auth.uid == uid
         || (isAdmin() && resource.data.orgId == myOrg())
         || (isCoach() && resource.data.orgId == myOrg() && resource.data.coachId == request.auth.uid)
+        || (isPhysio() && resource.data.orgId == myOrg() && resource.data.role == 'patient' && resource.data.coachId == request.auth.uid)
       );
       allow create: if signedIn() && request.auth.uid == uid && registrationOk(uid, request.resource.data);
       // Admins can (de)activate coaches and clients and move a client to another coach.
       // Nothing else on a profile can change, and admins cannot deactivate themselves.
       allow update: if isAdmin()
         && resource.data.orgId == myOrg()
-        && resource.data.role in ['coach', 'member']
+        && resource.data.role in ['coach', 'member', 'physio', 'patient']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'coachId', 'statusChangedAt', 'statusChangedBy'])
         && request.resource.data.get('active', true) is bool
         && request.resource.data.statusChangedAt == request.time
         && request.resource.data.statusChangedBy == request.auth.uid
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['coachId'])
-            || (resource.data.role == 'member' && validCoachId(request.resource.data.coachId)));
+            || (resource.data.role == 'member' && validCoachId(request.resource.data.coachId))
+            || (resource.data.role == 'patient' && validPhysioId(request.resource.data.coachId)));
       allow delete: if false;
     }
 
@@ -268,12 +282,17 @@ service cloud.firestore {
         && (!('inviteeLastName' in d) || (d.inviteeLastName is string && d.inviteeLastName.size() <= 80))
         && (!('inviteeEmail' in d) || (d.inviteeEmail is string && d.inviteeEmail.size() <= 120 && d.inviteeEmail.matches('.+@.+')))
         && (
-          (me().role == 'admin' && d.role in ['coach', 'member'])
+          (me().role == 'admin' && d.role in ['coach', 'member', 'physio', 'patient'])
           || (me().role == 'coach' && d.role == 'member' && d.get('coachId', '') == request.auth.uid)
+          || (me().role == 'physio' && d.role == 'patient' && d.get('coachId', '') == request.auth.uid)
         )
         && (d.role != 'member' || (
           userDoc(d.coachId).data.orgId == myOrg()
           && userDoc(d.coachId).data.role in ['coach', 'admin']
+        ))
+        && (d.role != 'patient' || (
+          userDoc(d.coachId).data.orgId == myOrg()
+          && userDoc(d.coachId).data.role == 'physio'
         ));
     }
 
@@ -284,6 +303,7 @@ service cloud.firestore {
       allow list: if signedIn() && (
         (isAdmin() && resource.data.orgId == myOrg())
         || (isCoach() && resource.data.orgId == myOrg() && resource.data.createdBy == request.auth.uid)
+        || (isPhysio() && resource.data.orgId == myOrg() && resource.data.createdBy == request.auth.uid)
       );
       allow create: if canCreateInvite(request.resource.data);
       // Marking an invite as used: only the new account itself, only false -> true,
@@ -304,11 +324,16 @@ service cloud.firestore {
     // Only that coach (or an admin) may create/edit/delete the plan itself. The client
     // may only touch 'results' and 'doneBlocks' (used when step 5 is built).
     function workoutShape(d) {
-      return d.keys().hasOnly(['orgId', 'clientId', 'coachId', 'date', 'title', 'blocks', 'createdBy', 'createdAt', 'updatedAt', 'results', 'doneBlocks', 'assignmentId', 'programId', 'programName'])
+      return d.keys().hasOnly(['orgId', 'clientId', 'coachId', 'date', 'title', 'blocks', 'createdBy', 'createdAt', 'updatedAt', 'results', 'doneBlocks', 'replies', 'repliesSeen', 'assignmentId', 'programId', 'programName', 'rest', 'restNote', 'commentsSeen'])
         && d.keys().hasAll(['orgId', 'clientId', 'coachId', 'date', 'title', 'blocks', 'createdBy', 'createdAt', 'updatedAt'])
         && d.date is string && d.date.size() == 10
         && d.title is string && d.title.size() <= 120
         && d.blocks is list && d.blocks.size() <= 6
+        && (!('rest' in d) || d.rest == true)
+        && (!('restNote' in d) || (d.restNote is string && d.restNote.size() <= 500))
+        && (!('commentsSeen' in d) || (d.commentsSeen is map && d.commentsSeen.size() <= 6))
+        && (!('replies' in d) || (d.replies is map && d.replies.size() <= 6))
+        && (!('repliesSeen' in d) || (d.repliesSeen is map && d.repliesSeen.size() <= 6))
         && (!('assignmentId' in d) || (d.assignmentId is string && d.assignmentId.size() <= 40))
         && (!('programId' in d) || (d.programId is string && d.programId.size() <= 40))
         && (!('programName' in d) || (d.programName is string && d.programName.size() <= 80));
@@ -353,7 +378,8 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time)
         || (resource.data.clientId == request.auth.uid
           && isActive()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['results', 'doneBlocks', 'updatedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['results', 'doneBlocks', 'repliesSeen', 'updatedAt'])
+          && (!('repliesSeen' in request.resource.data) || (request.resource.data.repliesSeen is map && request.resource.data.repliesSeen.size() <= 6))
           && request.resource.data.updatedAt == request.time)
       );
 

@@ -3,6 +3,7 @@ import "./styles.css";
 import { auth } from "./firebase";
 import { signOut } from "firebase/auth";
 import { roleLabel, readInviteParam } from "./lib/invites";
+import { homeFor, landsOnOwnPage } from "./lib/rehab";
 import { migrateLegacyResults } from "./lib/legacyMigration";
 import { useAuthProfile } from "./hooks/useAuthProfile";
 import { usePlanning } from "./hooks/usePlanning";
@@ -18,6 +19,8 @@ import { ClientsView } from "./views/ClientsView";
 import { ProgramsView } from "./views/ProgramsView";
 import { DashboardView } from "./views/DashboardView";
 import { MyPlanView } from "./views/MyPlanView";
+import { PatientsView } from "./views/PatientsView";
+import { MyRehabView } from "./views/MyRehabView";
 import { MemberView } from "./views/MemberView";
 import { AdminView } from "./views/admin/AdminView";
 
@@ -55,12 +58,6 @@ export default function App() {
   };
 
   const role = profile ? profile.role : null;
-  const homeFor = (r) =>
-    r === "admin" || r === "coach"
-      ? "dashboard"
-      : r === "member"
-        ? "myplan"
-        : "member";
   const logout = async () => {
     try {
       await signOut(auth);
@@ -139,13 +136,21 @@ export default function App() {
     );
 
   // Which screen is actually shown (derived, so the nav highlight always matches)
-  const PROTECTED = ["dashboard", "classes", "clients", "programs", "myplan"];
+  const PROTECTED = [
+    "dashboard",
+    "classes",
+    "clients",
+    "programs",
+    "myplan",
+    "patients",
+    "myrehab",
+  ];
   const deactivated = !!profile && profile.active === false;
   // "start" = the page was just opened and nobody has clicked anything yet. A signed-in client lands
   // on My Plan (not Home, which is for group sessions); everyone else lands on Home as before.
   const startView =
     view === "start"
-      ? authUser && (profileLoading || role === "member")
+      ? authUser && (profileLoading || landsOnOwnPage(role))
         ? "login"
         : "member"
       : view;
@@ -168,7 +173,9 @@ export default function App() {
     current = "deactivated";
   if (PROTECTED.includes(current) && !authUser) current = "login";
 
-  const tabs = [{ id: "member", label: "Home" }];
+  // Physios and patients have nothing to do with the group sessions, so Home is not in their menu
+  const tabs =
+    role === "physio" || role === "patient" ? [] : [{ id: "member", label: "Home" }];
   if (!deactivated) {
     if (role === "admin")
       tabs.push(
@@ -176,6 +183,7 @@ export default function App() {
         { id: "classes", label: "Classes" },
         { id: "clients", label: "Clients" },
         { id: "programs", label: "Programs" },
+        { id: "patients", label: "Patients" },
       );
     else if (role === "coach")
       tabs.push(
@@ -184,6 +192,8 @@ export default function App() {
         { id: "programs", label: "Programs" },
       );
     else if (role === "member") tabs.push({ id: "myplan", label: "My Plan" });
+    else if (role === "physio") tabs.push({ id: "patients", label: "Patients" });
+    else if (role === "patient") tabs.push({ id: "myrehab", label: "My Rehab" });
   }
 
   const noAccess = <NoAccess />;
@@ -200,7 +210,7 @@ export default function App() {
             onClick={() => {
               setPendingClientId(null);
               setPendingTarget(null);
-              setView("member");
+              setView(role === "physio" || role === "patient" ? homeFor(role) : "member");
             }}
           >
             <Logo />
@@ -406,6 +416,14 @@ export default function App() {
           ) : (
             noAccess
           ))}
+        {current === "patients" &&
+          (role === "admin" || role === "physio" ? (
+            <PatientsView profile={profile} authUser={authUser} org={org} />
+          ) : (
+            noAccess
+          ))}
+        {current === "myrehab" &&
+          (role === "patient" ? <MyRehabView profile={profile} /> : noAccess)}
         {current === "myplan" &&
           (role === "member" ? (
             <MyPlanView profile={profile} authUser={authUser} org={org} />
