@@ -12,6 +12,7 @@ service cloud.firestore {
     function isCoach() { return signedIn() && isActive() && me().role == 'coach'; }
     // Physiotherapists only ever see their own patients (patients are a separate kind of user, never clients).
     function isPhysio() { return signedIn() && isActive() && me().role == 'physio'; }
+    function isPatient() { return signedIn() && isActive() && me().role == 'patient'; }
 
     // ── Shared class data ─────────────────────────────────────────────────────
     // Everyone may READ (Home is public). Planning data - periods, sessions,
@@ -181,6 +182,87 @@ service cloud.firestore {
         && request.resource.data.orgId == myOrg()
         && id[0:request.resource.data.orgId.size() + 1] == request.resource.data.orgId + '_';
       allow delete: if (isAdmin() || isCoach()) && resource.data.orgId == myOrg();
+    }
+
+
+    // ── Rehab (step 2): a plan per patient and one small log per patient and day ──
+    // No health data: only exercise names, a weekly goal, what was ticked and a short comment.
+    // The plan (id = patient id) is written by the patient's physio. The patient may read it.
+    // Admins read everything in the organization and can only move a patient's rehab to another physio.
+    function validRehabPlan(d) {
+      return d.keys().hasOnly(['orgId', 'patientId', 'physioId', 'weeklyGoal', 'exercises', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['orgId', 'patientId', 'physioId', 'weeklyGoal', 'exercises', 'updatedAt', 'updatedBy'])
+        && d.weeklyGoal is int && d.weeklyGoal >= 1 && d.weeklyGoal <= 14
+        && d.exercises is list && d.exercises.size() >= 1 && d.exercises.size() <= 30
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+    function physioOwnsPatient(pid) {
+      let p = userDoc(pid).data;
+      return isPhysio() && p.role == 'patient' && p.orgId == myOrg() && p.get('coachId', '') == request.auth.uid;
+    }
+    match /rehabPlans/{pid} {
+      allow get: if (isPatient() && request.auth.uid == pid)
+        || (isAdmin() && (resource == null || resource.data.orgId == myOrg()))
+        || physioOwnsPatient(pid);
+      allow list: if (isAdmin() && resource.data.orgId == myOrg())
+        || (isPhysio() && resource.data.orgId == myOrg() && resource.data.physioId == request.auth.uid);
+      allow create: if physioOwnsPatient(pid)
+        && validRehabPlan(request.resource.data)
+        && request.resource.data.patientId == pid
+        && request.resource.data.orgId == myOrg()
+        && request.resource.data.physioId == request.auth.uid;
+      allow update: if (physioOwnsPatient(pid)
+          && validRehabPlan(request.resource.data)
+          && request.resource.data.patientId == resource.data.patientId
+          && request.resource.data.orgId == resource.data.orgId
+          && request.resource.data.physioId == request.auth.uid)
+        || (isAdmin() && resource.data.orgId == myOrg()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['physioId'])
+          && validPhysioId(request.resource.data.physioId));
+      allow delete: if false;
+    }
+
+    function validRehabLog(d) {
+      return d.keys().hasOnly(['orgId', 'patientId', 'physioId', 'date', 'week', 'ticked', 'total', 'completed', 'comment', 'alert', 'updatedAt'])
+        && d.keys().hasAll(['orgId', 'patientId', 'physioId', 'date', 'week', 'ticked', 'total', 'completed', 'comment', 'alert', 'updatedAt'])
+        && d.date is string && d.date.size() == 10
+        && d.week is string && d.week.size() == 10
+        && d.ticked is list && d.ticked.size() <= 30
+        && d.total is int && d.total >= 0 && d.total <= 30
+        && d.completed is bool
+        && d.comment is string && d.comment.size() <= 500
+        && d.alert is bool
+        && d.updatedAt == request.time;
+    }
+    match /rehabLogs/{logId} {
+      allow read: if (isPatient() && resource.data.patientId == request.auth.uid)
+        || (isPhysio() && resource.data.orgId == myOrg() && resource.data.physioId == request.auth.uid)
+        || (isAdmin() && resource.data.orgId == myOrg());
+      // The patient writes their own day. The physio on record is copied from the patient's profile.
+      allow create: if isPatient()
+        && validRehabLog(request.resource.data)
+        && request.resource.data.patientId == request.auth.uid
+        && request.resource.data.orgId == myOrg()
+        && request.resource.data.physioId == me().get('coachId', '')
+        && logId == request.auth.uid + '_' + request.resource.data.date;
+      allow update: if (isPatient()
+          && resource.data.patientId == request.auth.uid
+          && validRehabLog(request.resource.data)
+          && request.resource.data.patientId == resource.data.patientId
+          && request.resource.data.orgId == resource.data.orgId
+          && request.resource.data.physioId == resource.data.physioId
+          && request.resource.data.date == resource.data.date)
+        // the physio can only mark a notice as read
+        || (isPhysio() && resource.data.orgId == myOrg() && resource.data.physioId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['alert', 'updatedAt'])
+          && request.resource.data.alert == false
+          && request.resource.data.updatedAt == request.time)
+        // an admin moving a patient to another physio
+        || (isAdmin() && resource.data.orgId == myOrg()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['physioId'])
+          && validPhysioId(request.resource.data.physioId));
+      allow delete: if false;
     }
 
     // ── Organizations: members can read their own organization ────────────────

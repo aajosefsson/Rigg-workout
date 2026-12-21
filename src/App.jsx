@@ -423,7 +423,11 @@ export default function App() {
             noAccess
           ))}
         {current === "myrehab" &&
-          (role === "patient" ? <MyRehabView profile={profile} /> : noAccess)}
+          (role === "patient" ? (
+            <MyRehabView profile={profile} authUser={authUser} />
+          ) : (
+            noAccess
+          ))}
         {current === "myplan" &&
           (role === "member" ? (
             <MyPlanView profile={profile} authUser={authUser} org={org} />

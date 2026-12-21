@@ -8,6 +8,7 @@ import {
   query,
   where,
   getDocs,
+  writeBatch,
   serverTimestamp,
   Timestamp,
 } from "firebase/firestore";
@@ -18,7 +19,18 @@ import {
   inviteMailto,
 } from "../lib/invites";
 import { SectionTitle } from "../components/SectionTitle";
-import { NO_HEALTH_DATA_TEXT, inviteExpiryMs } from "../lib/rehab";
+import { Icon } from "../components/Icon";
+import {
+  NO_HEALTH_DATA_TEXT,
+  inviteExpiryMs,
+  weekOf,
+  weekProgress,
+  progressLabel,
+  noticeText,
+} from "../lib/rehab";
+import { todayStr, formatDate } from "../lib/dates";
+import { PatientRehab } from "../components/PatientRehab";
+import "../rehab.css";
 
 // ─── PATIENTS (for physiotherapists, and for admins who see everyone) ──────────
 export function PatientsView({ profile, authUser, org }) {
@@ -44,6 +56,10 @@ export function PatientsView({ profile, authUser, org }) {
   const [busyId, setBusyId] = useState(null);
   const [pendingPhysio, setPendingPhysio] = useState({});
   const [showInactive, setShowInactive] = useState(false);
+  const [plans, setPlans] = useState({}); // patientId -> rehab plan
+  const [weekLogs, setWeekLogs] = useState([]);
+  const [alerts, setAlerts] = useState([]); // sessions with a notice for the physio
+  const [openId, setOpenId] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,9 +74,15 @@ export function PatientsView({ profile, authUser, org }) {
               where("orgId", "==", orgId),
               where("createdBy", "==", uid),
             );
+        const rCons = [where("orgId", "==", orgId)];
+        if (!isAdmin) rCons.push(where("physioId", "==", uid));
+        const week = weekOf(todayStr());
         const jobs = [
           getDocs(query(collection(db, "users"), ...pCons)),
           getDocs(iq),
+          getDocs(query(collection(db, "rehabPlans"), ...rCons)),
+          getDocs(query(collection(db, "rehabLogs"), ...rCons, where("week", "==", week))),
+          getDocs(query(collection(db, "rehabLogs"), ...rCons, where("alert", "==", true))),
         ];
         if (isAdmin)
           jobs.push(
@@ -72,8 +94,15 @@ export function PatientsView({ profile, authUser, org }) {
               ),
             ),
           );
-        const [ps, is, phs] = await Promise.all(jobs);
+        const [ps, is, pls, wls, als, phs] = await Promise.all(jobs);
         if (cancelled) return;
+        setPlans(Object.fromEntries(pls.docs.map((d) => [d.id, d.data()])));
+        setWeekLogs(wls.docs.map((d) => ({ id: d.id, ...d.data() })));
+        setAlerts(
+          als.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => (a.date < b.date ? 1 : -1)),
+        );
         setPatients(ps.docs.map((d) => ({ id: d.id, ...d.data() })));
         setInvites(
           is.docs
@@ -218,6 +247,20 @@ export function PatientsView({ profile, authUser, org }) {
     setBusyId(p.id);
     setMsg("");
     try {
+      // the rehab plan and logs carry the physio's id too: move them first (running the move again is safe)
+      const logs = await getDocs(
+        query(
+          collection(db, "rehabLogs"),
+          where("orgId", "==", orgId),
+          where("patientId", "==", p.id),
+        ),
+      );
+      for (let i = 0; i < logs.docs.length; i += 400) {
+        const batch = writeBatch(db);
+        logs.docs.slice(i, i + 400).forEach((d) => batch.update(d.ref, { physioId: newPhysioId }));
+        await batch.commit();
+      }
+      if (plans[p.id]) await updateDoc(doc(db, "rehabPlans", p.id), { physioId: newPhysioId });
       await updateDoc(doc(db, "users", p.id), {
         coachId: newPhysioId,
         statusChangedAt: serverTimestamp(),
@@ -255,14 +298,29 @@ export function PatientsView({ profile, authUser, org }) {
           <div className="muted small" style={{ overflowWrap: "anywhere" }}>
             {p.email}
           </div>
+          <div className="small" style={{ marginTop: 2 }}>
+            {plans[p.id] ? (
+              <>
+                {progressLabel(weekProgress(weekLogs.filter((l) => l.patientId === p.id), plans[p.id].weeklyGoal))}
+                {weekProgress(weekLogs.filter((l) => l.patientId === p.id), plans[p.id].weeklyGoal).met && (
+                  <span className="rehab-chip ok">Goal reached</span>
+                )}
+              </>
+            ) : (
+              <span className="muted">No rehab plan yet</span>
+            )}
+          </div>
           {isAdmin && (
             <div className="muted small">
               Physio: {physioOk(p.coachId) || dim ? nameOfPhysio(p.coachId) : `${nameOfPhysio(p.coachId)} (inactive)`}
             </div>
           )}
         </div>
-        {isAdmin && (
-          <div className="flex gap-2" style={{ alignItems: "center", flexWrap: "wrap" }}>
+        <div className="flex gap-2" style={{ alignItems: "center", flexWrap: "wrap" }}>
+          <button className="btn btn-primary btn-sm" onClick={() => setOpenId(p.id)}>
+            {isAdmin ? "View" : "Open"} <Icon name="arrowRight" />
+          </button>
+          {isAdmin && (<>
             {dim ? (
               <button
                 className="btn btn-ghost btn-sm"
@@ -315,14 +373,37 @@ export function PatientsView({ profile, authUser, org }) {
                 )}
               </>
             )}
-          </div>
-        )}
+          </>)}
+        </div>
       </div>
     </div>
   );
 
+  const openPatient = patients.find((p) => p.id === openId);
+  if (openPatient)
+    return (
+      <PatientRehab
+        patient={openPatient}
+        profile={profile}
+        authUser={authUser}
+        readOnly={isAdmin}
+        onBack={() => setOpenId(null)}
+        onChanged={() => setTick((t) => t + 1)}
+      />
+    );
+
+  const markRead = async (log) => {
+    try {
+      await updateDoc(doc(db, "rehabLogs", log.id), { alert: false, updatedAt: serverTimestamp() });
+      setTick((t) => t + 1);
+    } catch {
+      setMsg("Could not mark it as read.");
+    }
+  };
+  const patientName = (id) => patients.find((p) => p.id === id)?.name || "A patient";
+
   return (
-    <div className="page" style={{ position: "relative", zIndex: 1, maxWidth: "900px" }}>
+    <div className="page patients-page" style={{ position: "relative", zIndex: 1, maxWidth: "900px" }}>
       <h2 style={{ fontSize: "1.6rem", color: "#FF6B1A", marginBottom: 4 }}>PATIENTS</h2>
       <p className="muted small mb-3">
         {isAdmin
@@ -339,6 +420,38 @@ export function PatientsView({ profile, authUser, org }) {
         <p className="small mb-3" style={{ color: "#c8bfb0" }}>
           {msg}
         </p>
+      )}
+
+      {alerts.length > 0 && (
+        <>
+          <SectionTitle>NEEDS YOUR ATTENTION ({alerts.length})</SectionTitle>
+          <div className="mb-4">
+            {alerts.map((l) => (
+              <div key={l.id} className="card card-orange mb-2" style={{ padding: "12px 16px" }}>
+                <div style={{ overflowWrap: "anywhere" }}>
+                  <b>{patientName(l.patientId)}</b>{" "}
+                  <span className="small">{noticeText(l)}</span>
+                  <span className="muted small"> · {formatDate(l.date)}</span>
+                </div>
+                {l.comment && (
+                  <div className="small" style={{ color: "#c8bfb0", marginTop: 4, overflowWrap: "anywhere" }}>
+                    “{l.comment}”
+                  </div>
+                )}
+                <div className="flex gap-2" style={{ marginTop: 8, flexWrap: "wrap" }}>
+                  <button className="btn btn-primary btn-sm" onClick={() => setOpenId(l.patientId)}>
+                    {isAdmin ? "View" : "Open"} patient
+                  </button>
+                  {!isAdmin && (
+                    <button className="btn btn-ghost btn-sm" onClick={() => markRead(l)}>
+                      Mark as read
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
       <div className="card mb-4">

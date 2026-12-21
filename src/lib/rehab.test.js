@@ -38,3 +38,90 @@ describe("role words", () => {
     expect(NO_HEALTH_DATA_TEXT.includes("Cosmic")).toBe(true);
   });
 });
+
+import {
+  cleanExercises,
+  cleanPlan,
+  makeLog,
+  isPartial,
+  weekProgress,
+  progressLabel,
+  noticeText,
+  logIdOf,
+  weekOf,
+} from "./rehab";
+
+const plan = {
+  weeklyGoal: 3,
+  exercises: [
+    { id: "a", name: "Bridge" },
+    { id: "b", name: "Clamshell" },
+    { id: "c", name: "Step up" },
+  ],
+};
+const patient = { id: "p1", orgId: "o1", physioId: "f1" };
+
+describe("cleanExercises / cleanPlan", () => {
+  it("drops blank names and trims", () => {
+    const r = cleanExercises([{ id: "x", name: "  Bridge " }, { name: "" }, { name: "  " }]);
+    expect(r).toHaveLength(1);
+    expect(r[0].name).toBe("Bridge");
+    expect(r[0].id).toBe("x");
+  });
+  it("gives new exercises an id", () => {
+    expect(cleanExercises([{ name: "A" }])[0].id.length > 3).toBe(true);
+  });
+  it("needs a goal from 1 to 14 and at least one exercise", () => {
+    expect(cleanPlan({ weeklyGoal: 0, exercises: [{ name: "A" }] }).ok).toBe(false);
+    expect(cleanPlan({ weeklyGoal: 15, exercises: [{ name: "A" }] }).ok).toBe(false);
+    expect(cleanPlan({ weeklyGoal: 2.5, exercises: [{ name: "A" }] }).ok).toBe(false);
+    expect(cleanPlan({ weeklyGoal: 3, exercises: [] }).ok).toBe(false);
+    const ok = cleanPlan({ weeklyGoal: "4", exercises: [{ name: "A" }] });
+    expect(ok.ok).toBe(true);
+    expect(ok.value.weeklyGoal).toBe(4);
+  });
+});
+
+describe("makeLog", () => {
+  it("only keeps ticks that belong to the plan and counts the total", () => {
+    const l = makeLog({ plan, patient, date: "2026-12-17", ticked: ["a", "a", "zzz"], completed: false, comment: "" });
+    expect(l.ticked).toEqual(["a"]);
+    expect(l.total).toBe(3);
+    expect(l.week).toBe("2026-12-14");
+    expect(l.alert).toBe(false);
+    expect(l.physioId).toBe("f1");
+  });
+  it("raises a notice for a finished session with unticked exercises", () => {
+    const l = makeLog({ plan, patient, date: "2026-12-17", ticked: ["a", "b"], completed: true, comment: "" });
+    expect(l.alert).toBe(true);
+    expect(isPartial(l)).toBe(true);
+    expect(noticeText(l)).toBe("did 2 of 3 exercises");
+  });
+  it("no notice when everything is ticked and there is no comment", () => {
+    const l = makeLog({ plan, patient, date: "2026-12-17", ticked: ["a", "b", "c"], completed: true, comment: "  " });
+    expect(l.alert).toBe(false);
+    expect(isPartial(l)).toBe(false);
+  });
+  it("a comment raises a notice and is limited to 500 characters", () => {
+    const l = makeLog({ plan, patient, date: "2026-12-17", ticked: ["a", "b", "c"], completed: true, comment: "x".repeat(600) });
+    expect(l.alert).toBe(true);
+    expect(l.comment.length).toBe(500);
+    expect(noticeText(l)).toBe("left a comment");
+  });
+});
+
+describe("week", () => {
+  it("counts finished sessions against the goal", () => {
+    const p = weekProgress([{ completed: true }, { completed: false }, { completed: true }], 3);
+    expect(p.done).toBe(2);
+    expect(p.left).toBe(1);
+    expect(p.met).toBe(false);
+    expect(progressLabel(p)).toBe("2 of 3 this week");
+    expect(weekProgress([{ completed: true }], 1).met).toBe(true);
+    expect(progressLabel(weekProgress([], 0))).toBe("0 this week (no goal set)");
+  });
+  it("builds ids and weeks", () => {
+    expect(logIdOf("p1", "2026-12-17")).toBe("p1_2026-12-17");
+    expect(weekOf("2026-12-20")).toBe("2026-12-14");
+  });
+});

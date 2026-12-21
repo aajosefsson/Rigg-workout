@@ -1,0 +1,32 @@
+/* Rehab: patient view and the physio's plan editor */
+.rehab-page { padding-bottom: 60px; }
+.rehab-bar { height: 8px; border-radius: 5px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 10px; }
+.rehab-bar-fill { height: 100%; background: #FF6B1A; border-radius: 5px; transition: width .25s ease; }
+.rehab-met { color: #8fd49b; font-size: 0.85rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
+.rehab-ex { text-transform: none; letter-spacing: 0; font-size: 1rem; font-weight: 400; color: #f0ebe3; margin-bottom: 0; display: flex; align-items: flex-start; gap: 14px; padding: 12px 4px; min-height: 52px; border-bottom: 1px solid rgba(255,255,255,0.08); cursor: pointer; }
+.rehab-ex:last-of-type { border-bottom: 0; }
+.rehab-ex input[type="checkbox"] { width: 26px; height: 26px; min-width: 26px; margin: 0; accent-color: #FF6B1A; cursor: pointer; }
+.rehab-ex-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.rehab-ex-name { font-weight: 600; font-size: 1rem; }
+.rehab-ex-desc { color: #b3a493; font-size: 0.88rem; }
+.rehab-ex.on .rehab-ex-name { text-decoration: line-through; color: #b3a493; }
+.rehab-videos > div { margin-left: 0 !important; }
+.rehab-warn { color: #b3a493; font-size: 0.8rem; margin: 6px 0 10px; }
+.rehab-btn { min-height: 44px; padding: 10px 18px; }
+.rehab-wide { width: 100%; }
+
+/* the physio's editor */
+.rehab-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.rehab-edit-fields { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rehab-edit-actions { display: flex; gap: 4px; }
+.rehab-edit-actions .btn { min-width: 40px; min-height: 40px; padding: 6px; }
+.rehab-log { padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.08); overflow-wrap: anywhere; }
+.rehab-chip { display: inline-block; font-size: 0.78rem; padding: 2px 8px; border-radius: 10px; background: rgba(255,255,255,0.08); color: #c8bfb0; margin-left: 6px; }
+.rehab-chip.warn { background: rgba(255,107,26,0.2); color: #ffb27a; }
+.rehab-chip.ok { background: rgba(143,212,155,0.18); color: #8fd49b; }
+
+/* the physio often works on a phone: comfortable tap sizes on the patient list */
+.patients-page .btn-sm, .patients-page .btn-xs, .patients-page select { min-height: 40px; }
+@media (max-width: 640px) { .patients-page .btn-sm, .patients-page .btn-xs { padding-left: 14px; padding-right: 14px; } }
+.rehab-page input:not([type="checkbox"]), .rehab-page .btn { min-height: 44px; }
+.rehab-page .btn-sm { min-height: 40px; }
