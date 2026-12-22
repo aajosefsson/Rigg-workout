@@ -106,3 +106,44 @@ export const noticeText = (log) => {
   if (log.comment) parts.push("left a comment");
   return parts.join(" and ");
 };
+
+// ─── Reminders (step 4): is the weekly goal still within reach? ─────────────────
+// Days left in the week counting today (Monday = 7 ... Sunday = 1). Today does not count once today's session is done.
+export const daysLeftInWeek = (date, todayDone) => {
+  const d = new Date(date + "T12:00:00");
+  const idx = d.getDay() === 0 ? 6 : d.getDay() - 1;
+  return 7 - idx - (todayDone ? 1 : 0);
+};
+
+// state: none (no goal) | met | ontrack | tight (every remaining day is needed) | behind (goal out of reach)
+export const weekStatus = ({ done, goal, today, todayDone }) => {
+  const g = Number(goal) || 0;
+  if (g <= 0) return { state: "none", left: 0, days: 0 };
+  const left = Math.max(g - (done || 0), 0);
+  const days = daysLeftInWeek(today, todayDone);
+  if (left === 0) return { state: "met", left, days };
+  if (left > days) return { state: "behind", left, days };
+  if (left === days) return { state: "tight", left, days };
+  return { state: "ontrack", left, days };
+};
+
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+// Short line for the physio's list
+export const statusChip = (st) =>
+  st.state === "behind"
+    ? `Behind · ${plural(st.left, "session")} left, ${plural(st.days, "day")} left`
+    : st.state === "tight"
+      ? `Tight week · ${plural(st.left, "session")} left, ${plural(st.days, "day")} left`
+      : "";
+
+// Message for the patient (empty when there is nothing to say)
+export const patientReminder = (st) =>
+  st.state === "tight"
+    ? `Every day counts this week: ${plural(st.left, "session")} left and ${plural(st.days, "day")} left.`
+    : st.state === "behind"
+      ? "This week's goal is out of reach now, but every session still helps. If something is in the way, tell your physio in the comment."
+      : "";
+
+// Did this patient finish a session today? (from the week's logs)
+export const doneToday = (logs, today) => (logs || []).some((l) => l.date === today && l.completed);

@@ -26,6 +26,9 @@ import {
   weekOf,
   weekProgress,
   progressLabel,
+  weekStatus,
+  statusChip,
+  doneToday,
   noticeText,
 } from "../lib/rehab";
 import { todayStr, formatDate } from "../lib/dates";
@@ -286,6 +289,23 @@ export function PatientsView({ profile, authUser, org }) {
       </option>
     ));
 
+  // This week for one patient: finished sessions against the goal, and whether the goal is still within reach
+  const weekOfPatient = (p) => {
+    const plan = plans[p.id];
+    if (!plan) return null;
+    const logs = weekLogs.filter((l) => l.patientId === p.id);
+    const today = todayStr();
+    const prog = weekProgress(logs, plan.weeklyGoal);
+    const st = weekStatus({
+      done: prog.done,
+      goal: plan.weeklyGoal,
+      today,
+      todayDone: doneToday(logs, today),
+    });
+    return { prog, st };
+  };
+  const behind = active.filter((p) => weekOfPatient(p)?.st.state === "behind");
+
   const patientRow = (p, dim) => (
     <div
       key={p.id}
@@ -301,9 +321,10 @@ export function PatientsView({ profile, authUser, org }) {
           <div className="small" style={{ marginTop: 2 }}>
             {plans[p.id] ? (
               <>
-                {progressLabel(weekProgress(weekLogs.filter((l) => l.patientId === p.id), plans[p.id].weeklyGoal))}
-                {weekProgress(weekLogs.filter((l) => l.patientId === p.id), plans[p.id].weeklyGoal).met && (
-                  <span className="rehab-chip ok">Goal reached</span>
+                {progressLabel(weekOfPatient(p).prog)}
+                {weekOfPatient(p).prog.met && <span className="rehab-chip ok">Goal reached</span>}
+                {statusChip(weekOfPatient(p).st) && !dim && (
+                  <span className="rehab-chip warn">{statusChip(weekOfPatient(p).st)}</span>
                 )}
               </>
             ) : (
@@ -579,6 +600,28 @@ export function PatientsView({ profile, authUser, org }) {
         <p className="small mb-3" style={{ color: "#ff9c9c" }}>
           {orphaned.length} patient{orphaned.length !== 1 ? "s" : ""} belong to an inactive physio. Choose a new physio in the list below.
         </p>
+      )}
+
+      {behind.length > 0 && (
+        <>
+          <SectionTitle>FALLING BEHIND THIS WEEK ({behind.length})</SectionTitle>
+          <div className="mb-4">
+            {behind.map((p) => (
+              <div key={p.id} className="card mb-2" style={{ padding: "12px 16px" }}>
+                <div style={{ overflowWrap: "anywhere" }}>
+                  <b>{p.name}</b>{" "}
+                  <span className="small">{statusChip(weekOfPatient(p).st).replace("Behind · ", "")}</span>
+                </div>
+                <div className="muted small">{progressLabel(weekOfPatient(p).prog)}</div>
+                <div className="flex gap-2" style={{ marginTop: 8 }}>
+                  <button className="btn btn-primary btn-sm" onClick={() => setOpenId(p.id)}>
+                    {isAdmin ? "View" : "Open"} patient
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
       <SectionTitle>PATIENTS ({active.length})</SectionTitle>

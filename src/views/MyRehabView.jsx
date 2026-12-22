@@ -19,6 +19,8 @@ import {
   makeLog,
   weekProgress,
   progressLabel,
+  weekStatus,
+  patientReminder,
 } from "../lib/rehab";
 import { useExerciseLibrary } from "../hooks/useExerciseLibrary";
 import { ExerciseVideos } from "../components/ExerciseVideos";
@@ -75,6 +77,9 @@ export function MyRehabView({ profile, authUser }) {
   const done = !!todayLog?.completed;
   const exercises = plan?.exercises || [];
   const progress = weekProgress(weekLogs, plan?.weeklyGoal);
+  const reminder = patientReminder(
+    weekStatus({ done: progress.done, goal: plan?.weeklyGoal, today, todayDone: done }),
+  );
 
   // Saves today's document; the screen updates at once and a failure is shown
   const save = async (next) => {
@@ -160,6 +165,12 @@ export function MyRehabView({ profile, authUser }) {
           />
         </div>
       </div>
+
+      {reminder && (
+        <div className="card card-orange mb-3" role="status">
+          <p className="small">{reminder}</p>
+        </div>
+      )}
 
       <div className="card mb-3">
         <h3 style={{ fontSize: "1rem", color: "#FF6B1A", marginBottom: 8 }}>

@@ -125,3 +125,45 @@ describe("week", () => {
     expect(weekOf("2026-12-20")).toBe("2026-12-14");
   });
 });
+
+import { daysLeftInWeek, weekStatus, statusChip, patientReminder, doneToday } from "./rehab";
+
+describe("weekly goal reminders", () => {
+  it("counts the days left, today included until today's session is done", () => {
+    expect(daysLeftInWeek("2026-12-14", false)).toBe(7); // Monday
+    expect(daysLeftInWeek("2026-12-17", false)).toBe(4); // Thursday
+    expect(daysLeftInWeek("2026-12-20", false)).toBe(1); // Sunday
+    expect(daysLeftInWeek("2026-12-20", true)).toBe(0);
+  });
+  it("on track early in the week", () => {
+    expect(weekStatus({ done: 0, goal: 3, today: "2026-12-14", todayDone: false }).state).toBe("ontrack");
+  });
+  it("tight when every remaining day is needed", () => {
+    const s = weekStatus({ done: 0, goal: 4, today: "2026-12-17", todayDone: false });
+    expect(s.state).toBe("tight");
+    expect(statusChip(s)).toBe("Tight week · 4 sessions left, 4 days left");
+    expect(patientReminder(s)).toBe("Every day counts this week: 4 sessions left and 4 days left.");
+  });
+  it("behind when the goal cannot be reached", () => {
+    const s = weekStatus({ done: 1, goal: 3, today: "2026-12-20", todayDone: false });
+    expect(s.state).toBe("behind");
+    expect(statusChip(s)).toBe("Behind · 2 sessions left, 1 day left");
+    expect(patientReminder(s).includes("out of reach")).toBe(true);
+  });
+  it("a session done today uses up today", () => {
+    expect(weekStatus({ done: 2, goal: 3, today: "2026-12-20", todayDone: true }).state).toBe("behind");
+    expect(weekStatus({ done: 2, goal: 3, today: "2026-12-19", todayDone: true }).state).toBe("tight");
+  });
+  it("met and none say nothing", () => {
+    const m = weekStatus({ done: 3, goal: 3, today: "2026-12-20", todayDone: true });
+    expect(m.state).toBe("met");
+    expect(statusChip(m)).toBe("");
+    expect(patientReminder(m)).toBe("");
+    expect(weekStatus({ done: 0, goal: 0, today: "2026-12-14", todayDone: false }).state).toBe("none");
+  });
+  it("finds a finished session today", () => {
+    expect(doneToday([{ date: "2026-12-20", completed: true }], "2026-12-20")).toBe(true);
+    expect(doneToday([{ date: "2026-12-20", completed: false }], "2026-12-20")).toBe(false);
+    expect(doneToday([{ date: "2026-12-19", completed: true }], "2026-12-20")).toBe(false);
+  });
+});
